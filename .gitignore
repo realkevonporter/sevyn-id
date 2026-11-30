@@ -11,5 +11,6 @@ data/
 # scripts/render-configs.py.
 config/mas/config.yaml
 config/synapse/homeserver.yaml
+config/synapse/signing.key
 config/coturn/turnserver.conf
 secrets/
