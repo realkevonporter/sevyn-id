@@ -54,6 +54,11 @@ matrix_authentication_service:
 macaroon_secret_key: ${SYNAPSE_MACAROON_SECRET_KEY}
 form_secret: ${SYNAPSE_FORM_SECRET}
 
+# Anonymous usage statistics reported to the Matrix project. Synapse
+# refuses to start without this key; we opt out — the ID stack reports
+# nothing anywhere.
+report_stats: false
+
 # TURN relay for voice/video calls (coturn on the same box).
 turn_uris:
   - "turn:turn.sevynid.com:3478?transport=udp"
