@@ -29,6 +29,13 @@ SELECT 'CREATE DATABASE zitadel OWNER zitadel'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'zitadel')\gexec
 SELECT 'CREATE DATABASE mas OWNER mas'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mas')\gexec
-SELECT 'CREATE DATABASE synapse OWNER synapse'
+-- Synapse REQUIRES a C collation: it refuses to start against a database
+-- created with the cluster default ('en_US.utf8' here) —
+-- "IncorrectDatabaseSetup: Database has incorrect collation 'en_US.utf8'.
+-- Should be 'C'". TEMPLATE template0 is required to set LC_COLLATE/CTYPE
+-- explicitly (template1 carries the cluster default). Only affects fresh
+-- deploys: WHERE NOT EXISTS skips an existing database.
+SELECT format('CREATE DATABASE %I OWNER %I ENCODING %L LC_COLLATE %L LC_CTYPE %L TEMPLATE %I',
+              'synapse', 'synapse', 'UTF8', 'C', 'C', 'template0')
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'synapse')\gexec
 EOSQL
