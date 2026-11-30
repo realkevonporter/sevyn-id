@@ -275,6 +275,11 @@ ls -l config/synapse/sevynid.com.signing.key   # expect -rw-------
 # --no-deps for the same reason as 7a: mas is already up or starts on its
 # own below; the migrate only needs postgres, which is already running.
 docker compose run --rm --no-deps mas database migrate
+# One-time: the synapse-media volume must be owned by UID 991 (Synapse
+# runs as 991:991 and the volume starts root-owned — Synapse fails with a
+# permission error on /data/media_store otherwise). The render script
+# chowns the config + signing key; the volume it cannot see from the repo.
+chown 991:991 /var/lib/docker/volumes/sevyn-id-synapse-media/_data
 docker compose up -d mas synapse coturn
 docker compose ps   # all 8 services up; zitadel-api/login (healthy)
 ```
@@ -366,7 +371,7 @@ safe.
 | `id.sevynid.com` 502/blank | `docker compose ps` — zitadel-api/login healthy? `docker compose logs caddy` |
 | Zitadel login loops / 500 | `docker compose logs zitadel-api` — first-instance setup finished? Masterkey 32 chars? |
 | MAS login fails at Zitadel | Redirect URI exact match (`.../upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`)? Client id/secret in `.env` + config re-rendered? |
-| Synapse won't start | Signing key exists (7a)? MAS secret matches on both sides? `docker compose logs synapse` |
+| Synapse won't start | Signing key exists (7a)? MAS secret matches on both sides? Permission error on /data — config/key chown (render) + media-volume chown (7b)? `docker compose logs synapse` |
 | Element X can't find the homeserver | `curl https://sevynid.com/.well-known/matrix/client` — Caddy serving it? DNS CNAMEs resolving (step 4d)? |
 | Voice/video calls fail | `turn.sevynid.com` resolves to the box IP? UFW host port + relay range open (step 1)? `turn_allow_guests: false` is intended — guests can't use TURN |
 | `docker compose` not found | Step 1 — the plugin binary, not apt's `docker-compose` 1.29.2 |
