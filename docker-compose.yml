@@ -31,6 +31,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/srv/web:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
