@@ -38,10 +38,10 @@ services:
         condition: service_started
       zitadel-login:
         condition: service_started
-      mas:
-        condition: service_started
-      synapse:
-        condition: service_started
+    # NOTE: caddy deliberately does NOT depend_on mas/synapse — phase 1
+    # starts caddy before MAS/Synapse exist (the MAS config isn't rendered
+    # until the Zitadel OIDC client exists). Caddy 502s those routes until
+    # the upstreams appear, which is fine.
     networks:
       - sevynid
 
@@ -194,7 +194,10 @@ services:
     image: matrixdotorg/synapse:${SYNAPSE_VERSION:-v1.166.0}
     restart: unless-stopped
     volumes:
-      - ./config/synapse/homeserver.yaml:/data/homeserver.yaml:ro
+      # Whole config dir (not single files): the signing key is generated
+      # into it at deploy time (runbook step 7a) and must persist on the
+      # host. media_store overlays /data/media_store on top of this mount.
+      - ./config/synapse:/data
       - synapse-media:/data/media_store
     depends_on:
       postgres:
