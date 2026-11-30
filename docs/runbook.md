@@ -52,13 +52,19 @@ default; install only what's missing):
 which git python3 openssl curl jq dig || apt-get update && apt-get install -y git python3 openssl curl jq dnsutils
 ```
 
-Firewall — TURN needs its ports. 3478/udp is already allowed; open the
-rest (the relay range is where voice/video media actually flows):
+Firewall — TURN needs its ports. The host port + relay range are
+configurable (.env: COTURN_HOST_PORT, COTURN_RELAY_MIN_PORT,
+COTURN_RELAY_MAX_PORT; defaults 3478 + 49152-65535). The dev box overrides
+them to 3479 + 61000-61199: Headscale's embedded DERP owns host UDP 3478,
+and the full relay range collides with the box's ephemeral port range
+(Docker binds the whole range at container start, so any in-use port
+fails the container).
 
 ```sh
-ufw allow 3478/tcp
-ufw allow 49152:65535/udp
-ufw status   # expect 22, 80, 443 tcp; 3478 tcp+udp; 49152:65535/udp
+ufw allow 3479/tcp
+ufw allow 3479/udp
+ufw allow 61000:61199/udp
+ufw status   # expect 22, 80, 443 tcp; 3479 tcp+udp; 61000:61199/udp
 ```
 
 Do **not** open 8448. Federation goes through `:443` via the Tunnel; 8448
@@ -362,7 +368,7 @@ safe.
 | MAS login fails at Zitadel | Redirect URI exact match (`.../upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`)? Client id/secret in `.env` + config re-rendered? |
 | Synapse won't start | Signing key exists (7a)? MAS secret matches on both sides? `docker compose logs synapse` |
 | Element X can't find the homeserver | `curl https://sevynid.com/.well-known/matrix/client` — Caddy serving it? DNS CNAMEs resolving (step 4d)? |
-| Voice/video calls fail | `turn.sevynid.com` resolves to the box IP? UFW 3478 + relay range open (step 1)? `turn_allow_guests: false` is intended — guests can't use TURN |
+| Voice/video calls fail | `turn.sevynid.com` resolves to the box IP? UFW host port + relay range open (step 1)? `turn_allow_guests: false` is intended — guests can't use TURN |
 | `docker compose` not found | Step 1 — the plugin binary, not apt's `docker-compose` 1.29.2 |
 | Postgres init didn't run | `init.sh` runs only on the first boot of an empty volume — if the volume already exists, roles/DBs must be created by hand |
 

@@ -95,6 +95,18 @@ TEMPLATES = [
     ("config/coturn/turnserver.conf.template", "config/coturn/turnserver.conf", []),
 ]
 
+# Fixed defaults for non-secret settings: filled in when missing or empty
+# (unlike GENERATORS, these are not random — they are the standard ports).
+# The dev box overrides them (3479 + 61000-61199): Headscale's embedded
+# DERP owns host UDP 3478, and the full relay range collides with the
+# box's ephemeral port range. The templates + docker-compose.yml read
+# these vars, so a re-render after this lands must NOT reset them.
+DEFAULTS = {
+    "COTURN_HOST_PORT": "3478",
+    "COTURN_RELAY_MIN_PORT": "49152",
+    "COTURN_RELAY_MAX_PORT": "65535",
+}
+
 MAS_KEYS = [
     ("__MAS_KEY_RSA__", "rsa.pem", ["genrsa", "-traditional", "2048"]),
     ("__MAS_KEY_EC_P256__", "ec-p256.pem", ["ecparam", "-name", "prime256v1", "-genkey", "-noout"]),
@@ -224,6 +236,13 @@ def main():
             print(f"  {key}: generated")
         else:
             print(f"  {key}: kept")
+    for key, value in DEFAULTS.items():
+        if key not in env or env[key] == "":
+            env[key] = value
+            changed = True
+            print(f"  {key}: default {value}")
+        else:
+            print(f"  {key}: kept ({env[key]})")
     # ZITADEL_MASTERKEY must be exactly 32 chars (Zitadel refuses anything else).
     if len(env.get("ZITADEL_MASTERKEY", "")) != 32:
         print("ERROR: ZITADEL_MASTERKEY must be exactly 32 characters.")

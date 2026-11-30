@@ -60,9 +60,11 @@ form_secret: ${SYNAPSE_FORM_SECRET}
 report_stats: false
 
 # TURN relay for voice/video calls (coturn on the same box).
+# COTURN_HOST_PORT is the host-published TURN port (3478 standard; the dev
+# box publishes 3479 because Headscale's embedded DERP owns host UDP 3478).
 turn_uris:
-  - "turn:turn.sevynid.com:3478?transport=udp"
-  - "turn:turn.sevynid.com:3478?transport=tcp"
+  - "turn:turn.sevynid.com:${COTURN_HOST_PORT}?transport=udp"
+  - "turn:turn.sevynid.com:${COTURN_HOST_PORT}?transport=tcp"
 turn_shared_secret: ${TURN_STATIC_AUTH_SECRET}
 turn_user_lifetime: 86400000
 turn_allow_guests: false
