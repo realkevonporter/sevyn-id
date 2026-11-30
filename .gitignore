@@ -1,0 +1,7 @@
+# Secrets and local state — never committed.
+.env
+*.log
+.DS_Store
+
+# Local Docker data if ever bind-mounted during dev.
+data/

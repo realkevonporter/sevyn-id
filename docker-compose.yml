@@ -1,0 +1,161 @@
+# SevynOS ID — Docker Compose skeleton (local/dev shape only)
+#
+# STATUS: skeleton. Placeholder values, CHANGEME secrets, and TODOs where the
+# local-stack step (build order #2) turns this into a running stack. This file
+# has never been run against a real host and provisions nothing.
+#
+# Deployment target (decided 2026-11-29): the current KVM bare-metal box
+# (45.77.162.169), Docker Compose on it. Hetzner CX32 / Vultr / Fly.io are
+# documented move-to options, not the plan — see docs/ARCHITECTURE.md.
+# Shared-box caveat: the box also runs the 6 CI runners + Headscale; the ID
+# stack shares CPU/RAM/disk with them and moves with this repo when the box goes.
+#
+# Usage (once the local-stack step lands):
+#   cp .env.example .env   # fill in every CHANGEME
+#   docker compose up -d
+#
+# Deliberately NOT in this skeleton:
+# - LiveKit + lk-jwt-service (Element Call voice/video) — lands with the
+#   calls step, not here. Nothing else in the stack depends on them.
+# - Backups (nightly Postgres dumps to R2) — wired at provisioning (step #3).
+# - Cloudflare Tunnel — a $0 ingress addition decided at build time.
+#
+# Image tags: floating major tags below are intentional for a skeleton.
+# Pin every image to a tested release before any deployment.
+
+name: sevyn-id
+
+services:
+  # Reverse proxy + TLS. Terminates 80/443, routes by hostname, issues
+  # Let's Encrypt certs automatically (Cloudflare in front: SSL Full strict).
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@sevynid.com}
+    depends_on:
+      - zitadel
+      - mas
+      - synapse
+    networks:
+      - sevynid
+
+  # One shared Postgres serves all three databases (zitadel / mas / synapse),
+  # created by config/postgres/init.sql on first boot. ~200-400 MB at launch.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sevynid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sevynid}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sevynid}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sevynid
+
+  # Identity provider. Owns users, passwords, handles, email verification.
+  # Single source of truth for accounts — MAS/Synapse hold derived records only.
+  # TODO (local-stack step): Zitadel v4 start command + full env, and the
+  # separate login-UI container if the pinned Zitadel version ships one apart
+  # from the main binary. Do not guess the image name here.
+  zitadel:
+    image: zitadel/zitadel:v4
+    restart: unless-stopped
+    environment:
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER: ${POSTGRES_USER:-sevynid}
+      ZITADEL_DATABASE_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      ZITADEL_DATABASE_POSTGRES_SSL_MODE: disable
+      ZITADEL_EXTERNALDOMAIN: ${SEVYNID_DOMAIN:-sevynid.com}
+      ZITADEL_EXTERNALSECURE: "true"
+      # TODO: masterkey + initial setup env land in the local-stack step.
+      # ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?set ZITADEL_MASTERKEY in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sevynid
+
+  # Matrix Authentication Service (MSC3861 next-gen auth). Element X requires
+  # MAS — Synapse's legacy built-in OIDC does NOT work with Element X.
+  # Upstream OIDC provider is Zitadel; Matrix user records live here.
+  mas:
+    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    restart: unless-stopped
+    environment:
+      MAS_CONFIG: /config/config.yaml
+    volumes:
+      - ./config/mas/config.yaml:/config/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      zitadel:
+        condition: service_started
+    networks:
+      - sevynid
+
+  # Matrix homeserver. Delegates ALL authentication to MAS (MSC3861);
+  # no local passwords, no legacy OIDC. Server name = apex sevynid.com
+  # (decision open — see docs/ARCHITECTURE.md; config uses the apex value
+  # as the proposed default, change one line if the decision goes the other way).
+  synapse:
+    image: matrixdotorg/synapse:latest
+    restart: unless-stopped
+    volumes:
+      - ./config/synapse/homeserver.yaml:/data/homeserver.yaml:ro
+      - synapse-media:/data/media_store
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mas:
+        condition: service_started
+    networks:
+      - sevynid
+
+  # TURN relay for Matrix voice/video calls. UDP cannot go through the
+  # Cloudflare proxy or a Tunnel — turn.sevynid.com is a DNS-only record and
+  # these ports are published directly on the host.
+  coturn:
+    image: coturn/coturn:4.7
+    restart: unless-stopped
+    volumes:
+      - ./config/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    ports:
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "5349:5349/tcp"
+      - "5349:5349/udp"
+      # TODO (provisioning step): publish the UDP relay port range
+      # (e.g. 49152-65535/udp) once the range is chosen in turnserver.conf.
+    networks:
+      - sevynid
+
+networks:
+  sevynid:
+    name: sevyn-id
+
+volumes:
+  pgdata:
+    name: sevyn-id-pgdata
+  caddy-data:
+    name: sevyn-id-caddy-data
+  caddy-config:
+    name: sevyn-id-caddy-config
+  synapse-media:
+    name: sevyn-id-synapse-media
