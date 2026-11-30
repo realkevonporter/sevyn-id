@@ -1,13 +1,13 @@
 # SevynOS ID — Architecture
 
-Status: synthesis of the two research tracks (2026-11-29). Nothing built, nothing
-provisioned, no DNS written. Decisions are Kevon's, one at a time — this doc
-records the recommended shape, not a decision.
+Status: synthesis of the two research tracks (2026-11-29), scaffolded into this
+repo. Nothing built, nothing provisioned, no DNS written. Decisions are
+Kevon's, one at a time — this doc records the recommended shape, not a
+decision, except where marked DECIDED.
 
-Sources: [research-idp-homeserver.md](research-idp-homeserver.md),
-[research-hosting-dns.md](research-hosting-dns.md). Program record: [NOTES.md](NOTES.md).
-Code home: [realkevonporter/sevyn-id](https://github.com/realkevonporter/sevyn-id)
-(public, GPL-3.0, main).
+Sources: [research-idp-homeserver.md](research/research-idp-homeserver.md),
+[research-hosting-dns.md](research/research-hosting-dns.md). DNS plan as code:
+[dns-plan.md](dns-plan.md) and `../dns/records.yaml`.
 
 ## Locked requirements (designed to, not re-decided)
 
@@ -48,7 +48,7 @@ Code home: [realkevonporter/sevyn-id](https://github.com/realkevonporter/sevyn-i
               via federation            (Element Call voice/video)
 
   Edge: Cloudflare free proxy (Full strict) + Tunnel optional for origin hiding
-  Box: one VPS, Docker Compose — Caddy + Postgres + Zitadel + MAS + Synapse + coturn
+  Box: Docker Compose — Caddy + Postgres + Zitadel + MAS + Synapse + coturn
   Outbound SMTP relay (verification/reset mail only — NOT an inbox)
   Future: mail stack on a SEPARATE domain, authenticating against Zitadel
 ```
@@ -83,19 +83,38 @@ Code home: [realkevonporter/sevyn-id](https://github.com/realkevonporter/sevyn-i
   homeserver RTC transports API advertised, or older embedded Element Call
   fails with `MISSING_MATRIX_RTC_TRANSPORT`.
 
-## Hosting (recommended)
+## Deployment target — DECIDED (Kevon, 2026-11-29 ~19:01 EST)
 
-One Hetzner Cloud CX32 (4 vCPU / 8 GB / 80 GB NVMe) in Ashburn, Ubuntu 24.04,
-everything in Docker Compose (Caddy + Postgres + IdP + Synapse + coturn),
-behind Cloudflare's free proxy (Full strict), Hetzner backups + nightly
-Postgres dumps to R2. **~$8–10/mo all-in at launch.** Runner-up Fly.io
-(~$25–35/mo); Vultr $20/mo is the "account already exists" option.
-Cloudflare Tunnel is ingress, not hosting — a $0 addition to hide the origin
-IP, not a replacement for a box.
+**The current KVM bare-metal box (45.77.162.169) hosts the stack for now.**
+No new provider, no new monthly spend. His reasoning: the stack rebuilds from
+this repo on any OS anytime, so no new provider is needed yet.
 
-Sizing floor for the whole stack on one box: 4 vCPU / 8 GB RAM / 80 GB NVMe.
-Synapse wants 4 GB+ once federation is active; the IdP is small next to it.
-Media/disk, not user count, forces the first step-up.
+- Shape: one box, Docker Compose (Caddy + Postgres + Zitadel + MAS + Synapse
+  + coturn), behind Cloudflare's free proxy (Full strict), Hetzner backups
+  equivalent = nightly Postgres dumps to R2 + box snapshots where available.
+- Sizing floor for the whole stack on one box: 4 vCPU / 8 GB RAM / 80 GB NVMe.
+  Synapse wants 4 GB+ once federation is active; the IdP is small next to it.
+  Media/disk, not user count, forces the first step-up. The KVM box (8 cores /
+  31 GB / 210 GB) clears the floor with room to spare.
+- **Shared-box caveat:** the box also runs the 6 CI runners + Headscale. The
+  ID stack shares CPU/RAM/disk with them — a federation spike and a CI queue
+  can contend. If contention bites, or when the box goes (destroy was chosen
+  2026-11-09, on hold since), the stack moves with this repo to the first
+  move-to option below. Nothing about the stack is tied to this host.
+- Prerequisites to confirm at provisioning (build order #3): Docker +
+  Compose plugin on the box, unattended security updates, firewall posture
+  (443 via proxy/Tunnel, UDP 3478/5349 for coturn, never 8448).
+
+**Move-to options (documented, not the plan):** Hetzner Cloud CX32
+(4 vCPU / 8 GB / 80 GB NVMe, Ashburn) ~$8–10/mo all-in was the research
+recommendation before this decision; Vultr ~$20/mo ("account already exists");
+Fly.io ~$25–35/mo. Cloudflare Tunnel is ingress, not hosting — a $0 addition
+to hide the origin IP, not a replacement for a box.
+
+> Note: the research files in `research/` still carry the Hetzner
+> recommendation as written on 2026-11-29 — they are dated research records,
+> preserved verbatim. This section is the current decision and supersedes
+> them on hosting.
 
 ### Cloudflare free-tier limits that shape the design
 
@@ -104,11 +123,13 @@ Media/disk, not user count, forces the first step-up.
 - **100 MB max upload** through proxy/Tunnel — fine at launch (Synapse
   default max is 50 MB).
 - WebSocket/long-poll sync works fine. **TURN is UDP and can't be proxied or
-  Tunnelled** — needs a DNS-only record + open UDP on the VPS.
+  Tunnelled** — needs a DNS-only record + open UDP on the box.
 - **No SMTP** — IdP verify/reset mail needs a transactional-mail API
   (Resend/Mailgun/SES free tier), a small decision before signup opens.
 
 ## DNS plan (proposed, not applied)
+
+See [dns-plan.md](dns-plan.md) and `../dns/records.yaml`. In brief:
 
 - Server name = apex, so users are `@user:sevynid.com` — effectively permanent
   once users exist. `matrix.sevynid.com` hosts Synapse; `id.sevynid.com`
@@ -152,10 +173,11 @@ deliverable mail.
 ## Build order (small shippable pieces)
 
 1. Repo scaffold — docs (this file), Docker Compose skeleton, DNS plan as code
-   (no live changes until the hosting decision lands).
+   (no live changes until the hosting decision lands — hosting is now decided:
+   the KVM box).
 2. Local stack — Compose up on a dev machine; Zitadel + MAS + Synapse talking
    to each other; no public exposure.
-3. Provision the VPS (needs the hosting decision) + harden + backups.
+3. Provision the KVM box (Docker + Compose, harden, backups).
 4. DNS — apply the record set (needs the server-name decision).
 5. IdP config + SevynOS branding; transactional-mail sender wired.
 6. MAS + Synapse; Element X federation proof (phone ↔ server).
@@ -189,10 +211,8 @@ deliverable mail.
 
 ## Open decisions (in order — one at a time, coordinator does NOT decide)
 
-1. **Hosting shape** — Hetzner CX32 ~$8–10/mo + new Hetzner account, vs
-   Vultr ~$20/mo on the existing account, vs Fly.io ~$25–35/mo. (Region:
-   US Ashburn recommended vs EU cheaper by ~$2/mo. Card on file for R2 free
-   tier.) ← FIRST — gates provisioning.
+1. ~~Hosting shape~~ — DECIDED 2026-11-29: KVM box (45.77.162.169) for now;
+   Hetzner CX32 first move-to option.
 2. **IdP + homeserver pairing** — Zitadel + MAS + Synapse (recommended),
    Authentik fallback, Keycloak safe fallback.
 3. **Server name = apex** (`@user:sevynid.com`, effectively permanent) vs
@@ -201,5 +221,6 @@ deliverable mail.
    before signup opens, not before build.
 5. **Signup-flow rules** — handle charset/lowercase, reject `+tags`,
    launch registration policy (email-verified-only + CAPTCHA recommended),
-   own-email handling.
+   own-email handling. Dev scope (Kevon, 2026-11-29): just his account + one
+   test account while developing — registration stays closed until he opens it.
 6. **Future mail domain** — name + buy later, not now.
