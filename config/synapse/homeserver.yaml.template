@@ -18,7 +18,10 @@ listeners:
     tls: false
     type: http
     x_forwarded: true
-    bind_addresses: ["::1", "127.0.0.1"]
+    # Listen on all interfaces, not loopback only: Caddy reaches Synapse
+    # over the Docker network (172.18.0.0/16), and a loopback-only bind
+    # makes Caddy 502 ("connection refused" dialing the container IP).
+    bind_addresses: ["0.0.0.0"]
     resources:
       - names: [client, federation]
         compress: false
