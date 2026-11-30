@@ -5,12 +5,12 @@ that signs into every SevynOS service. The account's identifier is a
 `@sevynid.com` handle — or the user's own email as an alternate login. The
 Matrix homeserver is one service behind the ID, not the account itself.
 
-**Status: scaffold only (2026-11-29).** This repo holds the architecture, a
-local/dev Docker Compose skeleton, and the DNS plan as code. Nothing is
-provisioned, no DNS has been changed, nothing is live, and no real user exists
-yet. Nothing goes live until Kevon says so. Dev scope while developing: just
-Kevon's account + one test account — registration stays closed until he
-opens it.
+**Status: pinned stack, not yet live (2026-11-30).** The Compose stack is
+complete and pinned (Zitadel v4.20.6, MAS 1.30.0, Synapse v1.166.0) with
+rendered configs and a box runbook. Nothing is provisioned yet, no DNS has
+been changed, and no real user exists. Nothing goes live until Kevon says so.
+Dev scope while developing: just Kevon's account + one test account —
+registration stays closed until he opens it.
 
 ## Locked decisions
 
@@ -51,8 +51,10 @@ opens it.
               Element X (iOS/Android)   LiveKit SFU + lk-jwt-service
               via federation            (Element Call voice/video)
 
-  Edge: Cloudflare free proxy (Full strict) + Tunnel optional for origin hiding
-  Box: Docker Compose — Caddy + Postgres + Zitadel + MAS + Synapse + coturn
+  Edge: Cloudflare Tunnel (cloudflared) — the box's 80/443 are owned by
+  Headscale, so Caddy listens on :8080 inside the Docker network only.
+  Box: Docker Compose — Caddy + cloudflared + Postgres + Zitadel + MAS +
+  Synapse + coturn. Only coturn publishes host ports (TURN is UDP).
   Outbound SMTP relay (verification/reset mail only — NOT an inbox)
   Future: mail stack on a SEPARATE domain, authenticating against Zitadel
 ```
@@ -77,32 +79,42 @@ README.md                  this file
 docs/
   ARCHITECTURE.md          recommended shape, account model, mail design, build order
   dns-plan.md              proposed DNS record set (NOT applied) + well-known files
+  runbook.md               box provisioning + deploy + first accounts, step by step
   research/                the two research tracks the architecture synthesizes
-docker-compose.yml         local/dev skeleton: Caddy + Postgres + Zitadel + MAS + Synapse + coturn
-.env.example               every placeholder the stack needs (copy to .env; never commit secrets)
+docker-compose.yml         pinned stack: Caddy + cloudflared + Postgres + Zitadel + MAS + Synapse + coturn
+.env.example               every value the stack needs (copy to .env; never commit secrets)
+scripts/
+  render-configs.py        generates missing secrets into .env, renders runtime configs
 config/
-  caddy/Caddyfile          reverse-proxy routes (skeleton)
-  synapse/homeserver.yaml  homeserver config (skeleton)
-  mas/config.yaml          Matrix auth config (skeleton)
-  coturn/turnserver.conf   TURN relay config (skeleton)
-  postgres/init.sql        creates the zitadel / mas / synapse databases
+  caddy/Caddyfile          reverse-proxy routes (plain HTTP :8080; TLS ends at the Cloudflare edge)
+  synapse/homeserver.yaml.template  homeserver config (stable MAS block, Synapse 1.136+)
+  mas/config.yaml.template          Matrix auth config (Zitadel upstream OIDC)
+  coturn/turnserver.conf.template   TURN relay config
+  postgres/init.sh         creates the zitadel / mas / synapse roles + databases
 dns/records.yaml           the DNS plan as code (proposed only — NOT applied)
 ```
 
-The Compose file and the `config/` files are a **skeleton**: placeholder
-values, `CHANGEME` secrets, and TODOs where the local-stack step (build order
-#2) turns them into a running stack. LiveKit + `lk-jwt-service` (Element Call
-voice/video) are intentionally not in the skeleton yet — they land with the
-calls step, not here.
+The Compose file and the `config/` files are **pinned and deployable**: every
+image is pinned to a version whose manifest was verified 2026-11-30, and the
+templates render to working configs on the box. The rendered configs hold
+secrets and are git-ignored — the repo holds templates only. LiveKit +
+`lk-jwt-service` (Element Call voice/video) are intentionally not in the stack
+yet — they land with the calls step, not here.
+
+## Deploy (box)
+
+See [docs/runbook.md](docs/runbook.md) — install Docker Compose, clone this
+repo on the box, copy `.env.example` to `.env`, run
+`scripts/render-configs.py`, bring the stack up in two phases (Zitadel first,
+then MAS + Synapse once the Zitadel OIDC client exists), and create the first
+two accounts. Nothing here deploys itself.
 
 ## Build order (small shippable pieces)
 
-1. Repo scaffold — docs, Compose skeleton, DNS plan as code (this PR).
-2. Local stack — Compose up on a dev machine; Zitadel + MAS + Synapse talking
-   to each other; no public exposure.
+1. Repo scaffold — docs, Compose skeleton, DNS plan as code (done).
+2. Pinned stack — Compose + rendered configs + runbook (this PR).
 3. Provision the KVM box (Docker + Compose, harden, backups).
-4. DNS — apply [docs/dns-plan.md](docs/dns-plan.md) (needs the server-name
-   decision first).
+4. DNS — apply [docs/dns-plan.md](docs/dns-plan.md) (Tunnel shape).
 5. IdP config + SevynOS branding; transactional-mail sender wired.
 6. MAS + Synapse; Element X federation proof (phone ↔ server).
 7. Signup-flow test end to end (setup-flow shape, verification, recovery).

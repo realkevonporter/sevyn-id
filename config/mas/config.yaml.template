@@ -1,0 +1,136 @@
+# SevynOS ID — Matrix Authentication Service config (TEMPLATE)
+#
+# RENDERED on the box by scripts/render-configs.py — NEVER commit the rendered
+# file (it holds secrets). Placeholders are ${VAR} from .env, except the
+# __MAS_KEY_*__ lines, which the render script replaces with the PEM files
+# under secrets/mas/ (generated once by the same script).
+#
+# Shape verified against MAS 1.30.0 (`mas-cli config generate`, 2026-11-30).
+# MAS sits between the IdP (Zitadel, upstream OIDC) and Synapse (delegated
+# auth, MSC3861). Matrix user records live here; the IdP remains the single
+# source of truth for accounts. No local passwords: upstream-only login.
+
+http:
+  listeners:
+    - name: web
+      resources:
+        - name: discovery
+        - name: human
+        - name: oauth
+        - name: compat
+        - name: graphql
+        - name: assets
+      binds:
+        - address: "[::]:8080"
+      proxy_protocol: false
+    - name: internal
+      resources:
+        - name: health
+      binds:
+        - host: localhost
+          port: 8081
+      proxy_protocol: false
+  # Caddy + cloudflared sit in front on private Docker networks.
+  trusted_proxies:
+    - 192.168.0.0/16
+    - 172.16.0.0/12
+    - 10.0.0.0/10
+    - 127.0.0.1/8
+    - fd00::/8
+    - ::1/128
+  public_base: https://auth.sevynid.com/
+  issuer: https://auth.sevynid.com/
+
+database:
+  uri: "postgresql://mas:${POSTGRES_MAS_PASSWORD}@postgres:5432/mas"
+  max_connections: 10
+  min_connections: 0
+  connect_timeout: 30
+  idle_timeout: 600
+  max_lifetime: 1800
+
+# No SMTP sender yet (transactional-mail decision is open) — verification and
+# reset mail cannot send until one lands. Transport blackhole discards mail;
+# the first accounts are created by the admin with verified emails, so nothing
+# in the dev scope needs mail to flow.
+email:
+  from: '"SevynOS ID" <noreply@sevynid.com>'
+  reply_to: '"SevynOS ID" <noreply@sevynid.com>'
+  transport: blackhole
+
+secrets:
+  # 32-byte hex (openssl rand -hex 32). Encrypts fields in the DB + cookies.
+  encryption: ${MAS_ENCRYPTION_KEY}
+  keys:
+    - key: |
+        __MAS_KEY_RSA__
+    - key: |
+        __MAS_KEY_EC_P256__
+    - key: |
+        __MAS_KEY_EC_P384__
+    - key: |
+        __MAS_KEY_EC_SECP256K1__
+
+# No local passwords — every login goes through Zitadel (upstream OIDC).
+# The IdP owns credentials; MAS holds derived Matrix records only.
+passwords:
+  enabled: false
+
+matrix:
+  kind: synapse
+  # Must match Synapse's server_name exactly.
+  homeserver: "sevynid.com"
+  # Shared secret MAS uses to call the Synapse admin API. MUST match
+  # matrix_authentication_service.secret in homeserver.yaml.
+  secret: ${MAS_MATRIX_SECRET}
+  endpoint: "http://synapse:8008/"
+
+# Upstream OIDC provider: Zitadel. Any OIDC-compliant provider works here —
+# swapping the upstream is a config change, which is what makes Authentik the
+# low-cost fallback if Zitadel interop snags.
+upstream_oauth2:
+  providers:
+    - id: "zitadel"
+      issuer: "https://id.sevynid.com"
+      human_name: "SevynOS ID"
+      # OIDC client registered in Zitadel (runbook step 5). Redirect URI:
+      # https://auth.sevynid.com/upstream/callback/zitadel
+      client_id: "${MAS_ZITADEL_CLIENT_ID}"
+      client_secret: "${MAS_ZITADEL_CLIENT_SECRET}"
+      token_endpoint_auth_method: client_secret_basic
+      scope: "openid profile email"
+      fetch_userinfo: true
+      claims_imports:
+        localpart:
+          action: require
+          # The Zitadel login name is the handle (kevon@sevynid.com, once the
+          # org domain is verified) or kevon@sevynos.sevynid.com before that.
+          # Either way the Matrix localpart is the handle's local part,
+          # lowercased: @kevon:sevynid.com. A localpart, once assigned, can
+          # never change — lowercase; reject `+` and anything outside the
+          # Matrix charset at signup.
+          template: "{{ user.preferred_username.split('@')[0].lower() }}"
+        displayname:
+          action: suggest
+          template: "{{ user.name }}"
+        email:
+          action: suggest
+          template: "{{ user.email }}"
+        account_name:
+          action: suggest
+          template: "{{ user.preferred_username }}"
+
+policy:
+  registration:
+    # Launch policy: email-verified-only. Zitadel enforces verification at
+    # the IdP; this enforces it at the Matrix layer too. Open registration on
+    # a federated homeserver is a spam magnet — do not loosen without a
+    # decision (open decision #5 in docs/ARCHITECTURE.md).
+    require_email: true
+
+branding:
+  service_name: "SevynOS ID"
+
+# TODO: account-management UI / session policy per MAS docs at pin time.
+# TODO: deprovisioning path — deletion in Zitadel must delete/disable the MAS
+# user (MAS admin API on account delete); MAS does not do this automatically.

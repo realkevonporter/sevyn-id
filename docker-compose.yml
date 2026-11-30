@@ -1,93 +1,166 @@
-# SevynOS ID — Docker Compose skeleton (local/dev shape only)
+# SevynOS ID — Docker Compose (pinned, deployable)
 #
-# STATUS: skeleton. Placeholder values, CHANGEME secrets, and TODOs where the
-# local-stack step (build order #2) turns this into a running stack. This file
-# has never been run against a real host and provisions nothing.
+# STATUS: deployable on the KVM box (45.77.162.169). All images pinned to
+# versions verified 2026-11-30 (manifests resolve). Secrets come from .env
+# (never committed) and rendered configs (scripts/render-configs.py).
 #
-# Deployment target (decided 2026-11-29): the current KVM bare-metal box
-# (45.77.162.169), Docker Compose on it. Hetzner CX32 / Vultr / Fly.io are
-# documented move-to options, not the plan — see docs/ARCHITECTURE.md.
-# Shared-box caveat: the box also runs the 6 CI runners + Headscale; the ID
-# stack shares CPU/RAM/disk with them and moves with this repo when the box goes.
+# Ingress: Cloudflare Tunnel (cloudflared) — the box's ports 80/443 are owned
+# by Headscale, so Caddy listens on :8080 inside the sevynid network only and
+# nothing here publishes 80/443. Only coturn publishes host ports (TURN is UDP
+# and cannot go through the Tunnel or the Cloudflare proxy).
 #
-# Usage (once the local-stack step lands):
-#   cp .env.example .env   # fill in every CHANGEME
-#   docker compose up -d
+# Boot order (see docs/runbook.md — MAS needs a Zitadel OIDC client first):
+#   1. docker compose up -d postgres zitadel-api zitadel-login caddy cloudflared
+#   2. Create the MAS OIDC client in the Zitadel Console, fill
+#      MAS_ZITADEL_CLIENT_ID/SECRET in .env, re-run scripts/render-configs.py
+#   3. docker compose run --rm mas database migrate
+#   4. docker compose up -d mas synapse coturn
 #
-# Deliberately NOT in this skeleton:
-# - LiveKit + lk-jwt-service (Element Call voice/video) — lands with the
-#   calls step, not here. Nothing else in the stack depends on them.
-# - Backups (nightly Postgres dumps to R2) — wired at provisioning (step #3).
-# - Cloudflare Tunnel — a $0 ingress addition decided at build time.
-#
-# Image tags: floating major tags below are intentional for a skeleton.
-# Pin every image to a tested release before any deployment.
+# Image pins (verified 2026-11-30):
+#   Zitadel v4.20.6 (2026-11-25) | MAS 1.30.0 (2026-11-24, no "v" prefix)
+#   Synapse v1.166.0 (2026-11-24) | Postgres 17.10-alpine
+#   Caddy 2.10.0-alpine | coturn 4.7.0 | cloudflared 2025.11.1
 
 name: sevyn-id
 
 services:
-  # Reverse proxy + TLS. Terminates 80/443, routes by hostname, issues
-  # Let's Encrypt certs automatically (Cloudflare in front: SSL Full strict).
+  # Reverse proxy. Plain HTTP on :8080 inside the network — TLS terminates at
+  # the Cloudflare edge and the Tunnel carries it encrypted to cloudflared.
   caddy:
-    image: caddy:2-alpine
+    image: ${CADDY_IMAGE:-caddy:2.10.0-alpine}
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    environment:
-      ACME_EMAIL: ${ACME_EMAIL:-admin@sevynid.com}
     depends_on:
-      - zitadel
-      - mas
-      - synapse
+      zitadel-api:
+        condition: service_started
+      zitadel-login:
+        condition: service_started
+      mas:
+        condition: service_started
+      synapse:
+        condition: service_started
     networks:
       - sevynid
 
-  # One shared Postgres serves all three databases (zitadel / mas / synapse),
-  # created by config/postgres/init.sql on first boot. ~200-400 MB at launch.
+  # Cloudflare Tunnel ingress. Token comes from the Cloudflare API at
+  # provisioning time (never in git). Routes are the tunnel's remote ingress
+  # config: sevynid.com, id., matrix., auth. -> http://caddy:8080.
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2025.11.1}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TUNNEL_TOKEN:?set CLOUDFLARED_TUNNEL_TOKEN in .env}
+    depends_on:
+      caddy:
+        condition: service_started
+    networks:
+      - sevynid
+
+  # One shared Postgres serves three databases (zitadel / mas / synapse) with
+  # one role each, created by config/postgres/init.sh on first boot.
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:17.10-alpine}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sevynid}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-sevynid}
+      POSTGRES_ZITADEL_PASSWORD: ${POSTGRES_ZITADEL_PASSWORD:?set POSTGRES_ZITADEL_PASSWORD in .env}
+      POSTGRES_MAS_PASSWORD: ${POSTGRES_MAS_PASSWORD:?set POSTGRES_MAS_PASSWORD in .env}
+      POSTGRES_SYNAPSE_PASSWORD: ${POSTGRES_SYNAPSE_PASSWORD:?set POSTGRES_SYNAPSE_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./config/postgres/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sevynid}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sevynid} -d ${POSTGRES_DB:-sevynid}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
     networks:
       - sevynid
 
   # Identity provider. Owns users, passwords, handles, email verification.
   # Single source of truth for accounts — MAS/Synapse hold derived records only.
-  # TODO (local-stack step): Zitadel v4 start command + full env, and the
-  # separate login-UI container if the pinned Zitadel version ships one apart
-  # from the main binary. Do not guess the image name here.
-  zitadel:
-    image: zitadel/zitadel:v4
+  # Shape follows Zitadel's official compose (zitadel/zitadel deploy/compose):
+  # start-from-init runs init + setup + start; first-instance env creates the
+  # org, the admin human user (Kevon), the admin service account (PAT) and the
+  # login-client service account (PAT) on first boot only.
+  zitadel-api:
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-v4.20.6}
     restart: unless-stopped
+    user: "0"
+    command: start-from-init --masterkey "${ZITADEL_MASTERKEY:?set ZITADEL_MASTERKEY in .env (exactly 32 chars)}"
     environment:
-      ZITADEL_DATABASE_POSTGRES_HOST: postgres
-      ZITADEL_DATABASE_POSTGRES_PORT: 5432
-      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
-      ZITADEL_DATABASE_POSTGRES_USER: ${POSTGRES_USER:-sevynid}
-      ZITADEL_DATABASE_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      ZITADEL_DATABASE_POSTGRES_SSL_MODE: disable
-      ZITADEL_EXTERNALDOMAIN: ${SEVYNID_DOMAIN:-sevynid.com}
+      ZITADEL_PORT: 8080
+      ZITADEL_EXTERNALDOMAIN: ${SEVYNID_ID_DOMAIN:-id.sevynid.com}
+      ZITADEL_EXTERNALPORT: 443
       ZITADEL_EXTERNALSECURE: "true"
-      # TODO: masterkey + initial setup env land in the local-stack step.
-      # ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?set ZITADEL_MASTERKEY in .env}
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${POSTGRES_ZITADEL_PASSWORD:?set POSTGRES_ZITADEL_PASSWORD in .env}@postgres:5432/zitadel?sslmode=disable
+      # First instance: org "SevynOS", admin human user Kevon.
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: SevynOS
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: ${ZITADEL_ADMIN_USERNAME:-kevon}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: ${ZITADEL_ADMIN_FIRSTNAME:-Kevon}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: ${ZITADEL_ADMIN_LASTNAME:-Porter}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS: ${ZITADEL_ADMIN_EMAIL:-kevonporter@outlook.com}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:?set ZITADEL_ADMIN_PASSWORD in .env}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      # Admin service account (IAM_OWNER) PAT for bootstrap/API scripts.
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/admin.pat
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: admin-sa
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: SevynOS admin service account
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      # Login UI v2 service account PAT (read by zitadel-login).
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: SevynOS Login
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/login?samlRequest=
+      ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:rw
     depends_on:
       postgres:
+        condition: service_healthy
+    networks:
+      - sevynid
+
+  # Zitadel Login UI v2 (Next.js). Shares the bootstrap volume (read-only)
+  # for the login-client PAT. No published port — reached via Caddy.
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION:-v4.20.6}
+    restart: unless-stopped
+    user: "0"
+    environment:
+      ZITADEL_API_URL: http://zitadel-api:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_SESSION_COOKIE_SECRET:?set LOGIN_SESSION_COOKIE_SECRET in .env}
+      CUSTOM_REQUEST_HEADERS: Host:${SEVYNID_ID_DOMAIN:-id.sevynid.com},X-Forwarded-Proto:https
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    depends_on:
+      zitadel-api:
         condition: service_healthy
     networks:
       - sevynid
@@ -95,9 +168,12 @@ services:
   # Matrix Authentication Service (MSC3861 next-gen auth). Element X requires
   # MAS — Synapse's legacy built-in OIDC does NOT work with Element X.
   # Upstream OIDC provider is Zitadel; Matrix user records live here.
+  # Config is rendered by scripts/render-configs.py (never committed).
+  # Run `docker compose run --rm mas database migrate` before first start.
   mas:
-    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    image: ghcr.io/element-hq/matrix-authentication-service:${MAS_VERSION:-1.30.0}
     restart: unless-stopped
+    command: server
     environment:
       MAS_CONFIG: /config/config.yaml
     volumes:
@@ -105,17 +181,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      zitadel:
+      zitadel-api:
         condition: service_started
     networks:
       - sevynid
 
-  # Matrix homeserver. Delegates ALL authentication to MAS (MSC3861);
-  # no local passwords, no legacy OIDC. Server name = apex sevynid.com
-  # (decision open — see docs/ARCHITECTURE.md; config uses the apex value
-  # as the proposed default, change one line if the decision goes the other way).
+  # Matrix homeserver. Delegates ALL authentication to MAS (stable
+  # matrix_authentication_service block, Synapse 1.136+); no local passwords,
+  # no legacy OIDC. Server name = apex sevynid.com (Matrix IDs @user:sevynid.com
+  # ARE the SevynOS ID). Config is rendered by scripts/render-configs.py.
   synapse:
-    image: matrixdotorg/synapse:latest
+    image: matrixdotorg/synapse:${SYNAPSE_VERSION:-v1.166.0}
     restart: unless-stopped
     volumes:
       - ./config/synapse/homeserver.yaml:/data/homeserver.yaml:ro
@@ -131,18 +207,17 @@ services:
   # TURN relay for Matrix voice/video calls. UDP cannot go through the
   # Cloudflare proxy or a Tunnel — turn.sevynid.com is a DNS-only record and
   # these ports are published directly on the host.
+  # No TLS listener yet (turns: needs a cert — follow-up with Caddy-issued
+  # certs); turn: on 3478 is enough for the dev scope.
   coturn:
-    image: coturn/coturn:4.7
+    image: ${COTURN_IMAGE:-coturn/coturn:4.7.0}
     restart: unless-stopped
     volumes:
       - ./config/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     ports:
       - "3478:3478/tcp"
       - "3478:3478/udp"
-      - "5349:5349/tcp"
-      - "5349:5349/udp"
-      # TODO (provisioning step): publish the UDP relay port range
-      # (e.g. 49152-65535/udp) once the range is chosen in turnserver.conf.
+      - "49152-65535:49152-65535/udp"
     networks:
       - sevynid
 
@@ -159,3 +234,5 @@ volumes:
     name: sevyn-id-caddy-config
   synapse-media:
     name: sevyn-id-synapse-media
+  zitadel-bootstrap:
+    name: sevyn-id-zitadel-bootstrap

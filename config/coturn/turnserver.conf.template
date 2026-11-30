@@ -1,0 +1,25 @@
+# SevynOS ID — coturn TURN relay config (TEMPLATE)
+#
+# RENDERED on the box by scripts/render-configs.py — NEVER commit the rendered
+# file (it holds the shared secret). Placeholder is ${VAR} from .env.
+#
+# TURN is UDP and cannot go through the Cloudflare proxy or a Tunnel —
+# turn.sevynid.com is a DNS-only record pointing at the host, and these ports
+# are published directly (see docker-compose.yml).
+# No TLS listener yet (turns: needs a cert — follow-up with Caddy-issued
+# certs); turn: on 3478 is enough for the dev scope.
+
+listening-port=3478
+listening-ip=0.0.0.0
+
+realm=turn.sevynid.com
+server-name=turn.sevynid.com
+
+# Static shared secret for Synapse-issued TURN credentials.
+# MUST match turn_shared_secret in homeserver.yaml.
+static-auth-secret=${TURN_STATIC_AUTH_SECRET}
+
+min-port=49152
+max-port=65535
+
+no-cli
