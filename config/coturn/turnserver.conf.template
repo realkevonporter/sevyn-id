@@ -6,6 +6,11 @@
 # TURN is UDP and cannot go through the Cloudflare proxy or a Tunnel —
 # turn.sevynid.com is a DNS-only record pointing at the host, and these ports
 # are published directly (see docker-compose.yml).
+# The host-published port + relay range are configurable via .env
+# (COTURN_HOST_PORT, COTURN_RELAY_MIN_PORT, COTURN_RELAY_MAX_PORT —
+# defaults 3478 + 49152-65535; render-configs.py fills them in): the host
+# may already own UDP 3478 (Headscale's embedded DERP does on the dev box),
+# and the full relay range can collide with the host's ephemeral ports.
 # No TLS listener yet (turns: needs a cert — follow-up with Caddy-issued
 # certs); turn: on 3478 is enough for the dev scope.
 
@@ -19,7 +24,7 @@ server-name=turn.sevynid.com
 # MUST match turn_shared_secret in homeserver.yaml.
 static-auth-secret=${TURN_STATIC_AUTH_SECRET}
 
-min-port=49152
-max-port=65535
+min-port=${COTURN_RELAY_MIN_PORT}
+max-port=${COTURN_RELAY_MAX_PORT}
 
 no-cli
