@@ -90,11 +90,15 @@ matrix:
 # low-cost fallback if Zitadel interop snags.
 upstream_oauth2:
   providers:
-    - id: "zitadel"
+    - id: "01M8NT4NX1VQTRATQP5F0KYX5J"
+      # MAS requires the provider id to be a ULID (26-char Crockford
+      # base32), not a name — `mas config check` rejects "zitadel"
+      # ("invalid length for key ...providers.0.id"). This ULID is also
+      # the Zitadel redirect-URI suffix below.
       issuer: "https://id.sevynid.com"
       human_name: "SevynOS ID"
       # OIDC client registered in Zitadel (runbook step 5). Redirect URI:
-      # https://auth.sevynid.com/upstream/callback/zitadel
+      # https://auth.sevynid.com/upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J
       client_id: "${MAS_ZITADEL_CLIENT_ID}"
       client_secret: "${MAS_ZITADEL_CLIENT_SECRET}"
       token_endpoint_auth_method: client_secret_basic

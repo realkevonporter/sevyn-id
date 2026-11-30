@@ -209,7 +209,11 @@ instead of `kevon@<org>`):
    `sevynid.com` in Cloudflare, then verify in the console.
 3. Record the TXT value in `dns/records.yaml` (separate commit) so the
    plan as code stays complete.
-4. Fallback if verification ever fails: the account still works — username
+4. Note: on the 2026-11-30 deploy the domain verified immediately when
+   added via the Management API (no TXT record was ever issued or
+   needed — Zitadel marked it verified on add). If the console asks for
+   a TXT value, follow steps 2–3 above.
+5. Fallback if verification ever fails: the account still works — username
    `kevon` with email `kevon@sevynid.com` marked verified. The Matrix ID
    is unaffected either way (it comes from the `preferred_username` claim,
    not the domain).
@@ -218,8 +222,11 @@ instead of `kevon@<org>`):
 
 1. Console → Applications → New → **Web**, name `mas`.
 2. Grant type **Authorization Code**, response type **Code**.
-3. Redirect URIs: `https://auth.sevynid.com/upstream/callback/zitadel`
-   (exactly — the provider id in the MAS config is `zitadel`).
+3. Redirect URIs: `https://auth.sevynid.com/upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`
+   (exactly — the provider id in the MAS config is the ULID
+   `01M8NT4NX1VQTRATQP5F0KYX5J`, not a name; MAS requires a ULID. See the
+   comment on `upstream_oauth2.providers.0.id` in
+   `config/mas/config.yaml.template`.)
 4. Post-logout redirect URI: `https://auth.sevynid.com/`.
 5. Note the **client id** and **client secret** (secret shown once).
 
@@ -352,7 +359,7 @@ safe.
 | Nothing public answers | `docker compose logs cloudflared` — tunnel connected? Token right? |
 | `id.sevynid.com` 502/blank | `docker compose ps` — zitadel-api/login healthy? `docker compose logs caddy` |
 | Zitadel login loops / 500 | `docker compose logs zitadel-api` — first-instance setup finished? Masterkey 32 chars? |
-| MAS login fails at Zitadel | Redirect URI exact match (`.../upstream/callback/zitadel`)? Client id/secret in `.env` + config re-rendered? |
+| MAS login fails at Zitadel | Redirect URI exact match (`.../upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`)? Client id/secret in `.env` + config re-rendered? |
 | Synapse won't start | Signing key exists (7a)? MAS secret matches on both sides? `docker compose logs synapse` |
 | Element X can't find the homeserver | `curl https://sevynid.com/.well-known/matrix/client` — Caddy serving it? DNS CNAMEs resolving (step 4d)? |
 | Voice/video calls fail | `turn.sevynid.com` resolves to the box IP? UFW 3478 + relay range open (step 1)? `turn_allow_guests: false` is intended — guests can't use TURN |
