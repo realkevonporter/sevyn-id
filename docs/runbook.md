@@ -245,7 +245,13 @@ git-ignored, 600 perms). The key filename is
 
 ```sh
 cd /opt/sevyn-id
-docker compose run --rm synapse python -m synapse.app.homeserver \
+# --entrypoint python: the synapse image entrypoint rejects `python ...`
+# as an execution mode ("Unknown execution mode 'python'").
+# --no-deps: a plain `run` starts synapse's depends_on services (mas), and
+# Docker creates a DIRECTORY at the not-yet-rendered
+# config/mas/config.yaml bind-mount, which then blocks render-configs.py.
+docker compose run --rm --no-deps --entrypoint python synapse \
+  -m synapse.app.homeserver \
   --config-path /data/homeserver.yaml --generate-keys
 ls -l config/synapse/sevynid.com.signing.key   # expect -rw-------
 ```
@@ -253,7 +259,9 @@ ls -l config/synapse/sevynid.com.signing.key   # expect -rw-------
 **7b. Migrate the MAS database, then start the rest:**
 
 ```sh
-docker compose run --rm mas database migrate
+# --no-deps for the same reason as 7a: mas is already up or starts on its
+# own below; the migrate only needs postgres, which is already running.
+docker compose run --rm --no-deps mas database migrate
 docker compose up -d mas synapse coturn
 docker compose ps   # all 8 services up; zitadel-api/login (healthy)
 ```
