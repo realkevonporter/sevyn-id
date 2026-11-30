@@ -1,0 +1,43 @@
+# SevynOS ID — DNS plan as code.
+#
+# PROPOSED ONLY — NOT APPLIED. No record here has been written to Cloudflare,
+# and none will be until the server-name decision lands and the build reaches
+# step #4 (see docs/dns-plan.md). Applying this file later is mechanical.
+#
+# Zone: 29a7d5d4894d746db6e9223355375874 (active; verified 2026-11-29: 0 records).
+# Deployment target (decided 2026-11-29): the current KVM bare-metal box.
+# If the host moves, `target_host` moves with it — nothing else changes.
+
+domain: sevynid.com
+target_host: 45.77.162.169  # current KVM bare-metal box (decided 2026-11-29)
+target_host_ipv6: null     # TBD at provisioning; no AAAA is better than a wrong AAAA
+
+records:
+  # Apex web presence + Matrix .well-known delegation. Proxied: hides origin IP.
+  - { type: A, name: "@", value: 45.77.162.169, proxied: true, comment: "apex web + .well-known/matrix/*" }
+  - { type: CNAME, name: www, value: sevynid.com, proxied: true, comment: "redirect to apex" }
+  # OIDC IdP (Zitadel hosted login/registration). Proxied.
+  - { type: A, name: id, value: 45.77.162.169, proxied: true, comment: "IdP" }
+  # Matrix homeserver: client API + federation, both on 443. Proxied.
+  - { type: A, name: matrix, value: 45.77.162.169, proxied: true, comment: "Synapse" }
+  # TURN relay. DNS-only: UDP cannot be proxied or Tunnelled.
+  - { type: A, name: turn, value: 45.77.162.169, proxied: false, comment: "coturn, DNS-only (UDP)" }
+  # Federation fallback if a remote server skips .well-known (most do not).
+  - { type: SRV, name: _matrix._tcp, value: "10 0 443 matrix.sevynid.com.", comment: "federation fallback" }
+  # Anti-spoofing until real mail lands (separate mail domain, later).
+  - { type: MX, name: "@", value: "0 .", comment: "null MX (RFC 7505) — we accept no mail here" }
+  - { type: TXT, name: "@", value: "v=spf1 -all", comment: "this domain sends no mail (hard-fail)" }
+  - { type: TXT, name: "@", value: "v=DMARC1; p=reject; adkim=s; aspf=s", comment: "reject anything claiming @sevynid.com; add rua= once a reporting mailbox exists" }
+  # Certificate issuance policy.
+  - { type: TXT, name: "@", value: '0 issue "letsencrypt.org"', comment: "CAA — only Let's Encrypt may issue" }
+
+well_known:
+  # Served from the apex with Access-Control-Allow-Origin: * and valid TLS.
+  matrix_server:
+    path: /.well-known/matrix/server
+    body: { m.server: "matrix.sevynid.com:443" }
+  matrix_client:
+    path: /.well-known/matrix/client
+    body:
+      m.homeserver: { base_url: "https://matrix.sevynid.com" }
+    # Identity server entry intentionally omitted at launch (see docs/dns-plan.md).

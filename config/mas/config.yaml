@@ -1,0 +1,63 @@
+# SevynOS ID — Matrix Authentication Service config (skeleton)
+#
+# STATUS: skeleton. Structural keys only, CHANGEME secrets, TODOs where the
+# local-stack step (build order #2) fills in real values and validates them
+# against the pinned MAS version. Do not present this file as a working config.
+#
+# MAS sits between the IdP (Zitadel, upstream OIDC) and Synapse (delegated
+# auth, MSC3861). Matrix user records live here; the IdP remains the single
+# source of truth for accounts.
+
+http:
+  listeners:
+    - name: web
+      resources:
+        - name: discovery
+        - name: human
+        - name: oauth
+        - name: compat
+        - name: graphql
+        - name: assets
+      binds:
+        - address: "[::]:8080"
+  # TODO: public_base / trusted proxies for the Caddy fronting, per MAS docs
+  # at pin time.
+
+database:
+  # TODO: connection URI from the shared Postgres (database `mas`), built from
+  # .env values in the local-stack step. Placeholder only.
+  uri: "postgresql://CHANGEME:CHANGEME@postgres:5432/mas"
+
+matrix:
+  homeserver: "sevynid.com"
+  endpoint: "http://synapse:8008"
+  # TODO: secret for Synapse admin APIs, from the MAS setup.
+  secret: CHANGEME
+
+# Upstream OIDC provider: Zitadel. Any OIDC-compliant provider works here —
+# swapping the upstream is a config change, which is what makes Authentik the
+# low-cost fallback if Zitadel interop snags.
+upstream_oauth2:
+  providers:
+    - id: "zitadel"
+      issuer: "https://id.sevynid.com"
+      # TODO: client_id / client_secret from the Zitadel OIDC client
+      # registration (created in the IdP-config step, build order #5).
+      client_id: "CHANGEME"
+      client_secret: "CHANGEME"
+      scope: "openid profile email"
+      # TODO: claims mapping — the Zitadel username claim (the handle,
+      # e.g. kevon@sevynid.com) must map verbatim to the Matrix localpart.
+      # Lowercase; reject `+` and anything outside the Matrix charset at
+      # signup. A localpart, once assigned, can never change.
+
+policy:
+  registration:
+    # TODO: launch policy (open vs email-verified-only vs invite-only) is
+    # open decision #5. Recommended start: email-verified-only.
+    # require_email: true
+    pass: true
+
+# TODO: account-management UI / session policy per MAS docs at pin time.
+# TODO: deprovisioning path — deletion in Zitadel must delete/disable the MAS
+# user (MAS admin API on account delete); MAS does not do this automatically.

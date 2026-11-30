@@ -1,0 +1,53 @@
+# SevynOS ID — Caddy reverse proxy (skeleton)
+#
+# STATUS: skeleton. Routes are the shape from docs/ARCHITECTURE.md; the
+# local-stack step (build order #2) validates them against a running stack.
+# Cloudflare sits in front with SSL mode Full (strict); Caddy issues the
+# origin Let's Encrypt certs automatically. Port 8448 is never opened —
+# federation runs on 443 via .well-known delegation (see docs/dns-plan.md).
+
+{
+	email {$ACME_EMAIL}
+	# TODO: confirm the ACME email placeholder resolves from the
+	# environment at compose-up time; Caddy reads {$VAR} from env.
+}
+
+# Apex: web presence + Matrix .well-known delegation files.
+# The .well-known payloads are documented in docs/dns-plan.md; serving them
+# as static files from this host (or a Cloudflare Worker) is decided in the
+# local-stack step. `respond` below is a placeholder, not the final mechanism.
+sevynid.com {
+	handle /.well-known/matrix/server {
+		header Access-Control-Allow-Origin *
+		header Content-Type application/json
+		respond `{"m.server": "matrix.sevynid.com:443"}` 200
+	}
+	handle /.well-known/matrix/client {
+		header Access-Control-Allow-Origin *
+		header Content-Type application/json
+		respond `{"m.homeserver": {"base_url": "https://matrix.sevynid.com"}}` 200
+	}
+	# TODO: apex web presence (landing / signup entry) lands with step #5.
+	handle {
+		respond "SevynOS ID — coming soon" 200
+	}
+}
+
+# Identity provider (Zitadel hosted login/registration).
+id.sevynid.com {
+	reverse_proxy zitadel:8080
+}
+
+# Matrix Authentication Service (MSC3861 next-gen auth).
+auth.sevynid.com {
+	reverse_proxy mas:8080
+}
+
+# Matrix homeserver: client API + federation, both on 443.
+matrix.sevynid.com {
+	reverse_proxy synapse:8008
+}
+
+# turn.sevynid.com is NOT proxied here — TURN is UDP and cannot go through
+# Caddy or the Cloudflare proxy. It is a DNS-only record pointing at the host,
+# served by the coturn service directly (see docker-compose.yml).
