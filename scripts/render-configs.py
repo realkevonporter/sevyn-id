@@ -161,15 +161,30 @@ def ensure_mas_keys():
 def render(template_path, output_path, env, pems):
     with open(template_path) as f:
         text = f.read()
+    lines = text.splitlines()
+
+    def is_comment(line):
+        # YAML / coturn `# ...` lines are documentation, not config: the
+        # templates describe their own placeholder syntax as literal
+        # ${VAR} (and __MAS_KEY_*__) in their header comments. Those must
+        # never count as missing placeholders or leftovers.
+        return line.lstrip().startswith("#")
+
     missing = []
-    for key in re.findall(r"\$\{([A-Za-z0-9_]+)\}", text):
-        if key not in env or env[key] == "":
-            missing.append(key)
+    for line in lines:
+        if is_comment(line):
+            continue
+        for key in re.findall(r"\$\{([A-Za-z0-9_]+)\}", line):
+            if key not in env or env[key] == "":
+                missing.append(key)
     if missing:
         print(f"  SKIP {output_path}: missing env values: {', '.join(sorted(set(missing)))}")
         return False
     out_lines = []
-    for line in text.splitlines():
+    for line in lines:
+        if is_comment(line):
+            out_lines.append(line)
+            continue
         stripped = line.strip()
         if stripped in pems:
             indent = line[: len(line) - len(line.lstrip())]
@@ -180,7 +195,11 @@ def render(template_path, output_path, env, pems):
                 r"\$\{([A-Za-z0-9_]+)\}",
                 lambda m: env[m.group(1)], line))
     rendered = "\n".join(out_lines) + "\n"
-    leftover = re.findall(r"\$\{[A-Za-z0-9_]+\}|__MAS_KEY_[A-Z0-9_]+__", rendered)
+    leftover = []
+    for line in out_lines:
+        if is_comment(line):
+            continue
+        leftover += re.findall(r"\$\{[A-Za-z0-9_]+\}|__MAS_KEY_[A-Z0-9_]+__", line)
     if leftover:
         print(f"  FAIL {output_path}: placeholders remain: {sorted(set(leftover))}")
         sys.exit(1)
