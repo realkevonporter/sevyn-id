@@ -1,26 +1,37 @@
 # SevynOS ID — DNS plan as code.
 #
-# PROPOSED ONLY — NOT APPLIED. No record here has been written to Cloudflare,
-# and none will be until the server-name decision lands and the build reaches
-# step #4 (see docs/dns-plan.md). Applying this file later is mechanical.
+# PROPOSED ONLY — NOT APPLIED. No record here has been written to Cloudflare.
+# Applying it is mechanical (docs/runbook.md step 4) once the Tunnel exists:
+# the tunnel id fills in below, and the CNAMEs point at it.
 #
 # Zone: 29a7d5d4894d746db6e9223355375874 (active; verified 2026-11-29: 0 records).
 # Deployment target (decided 2026-11-29): the current KVM bare-metal box.
-# If the host moves, `target_host` moves with it — nothing else changes.
+# Ingress (decided 2026-11-30): Cloudflare Tunnel — the box's 80/443 are
+# owned by Headscale, so nothing serves HTTP(S) directly from the box.
+# Only TURN is DNS-only (UDP cannot be proxied or Tunnelled).
 
 domain: sevynid.com
+# Filled in at tunnel creation (runbook step 4). Until then, keep as-is:
+# no CNAME below is valid without it.
+tunnel_id: CHANGEME
+tunnel_target: CHANGEME.cfargotunnel.com
+# The box IP is used ONLY for the DNS-only TURN record. It is never the
+# target of a proxied record.
 target_host: 45.77.162.169  # current KVM bare-metal box (decided 2026-11-29)
 target_host_ipv6: null     # TBD at provisioning; no AAAA is better than a wrong AAAA
 
 records:
-  # Apex web presence + Matrix .well-known delegation. Proxied: hides origin IP.
-  - { type: A, name: "@", value: 45.77.162.169, proxied: true, comment: "apex web + .well-known/matrix/*" }
-  - { type: CNAME, name: www, value: sevynid.com, proxied: true, comment: "redirect to apex" }
-  # OIDC IdP (Zitadel hosted login/registration). Proxied.
-  - { type: A, name: id, value: 45.77.162.169, proxied: true, comment: "IdP" }
-  # Matrix homeserver: client API + federation, both on 443. Proxied.
-  - { type: A, name: matrix, value: 45.77.162.169, proxied: true, comment: "Synapse" }
-  # TURN relay. DNS-only: UDP cannot be proxied or Tunnelled.
+  # Apex web presence + Matrix .well-known delegation. Via the Tunnel, proxied.
+  - { type: CNAME, name: "@", value: CHANGEME.cfargotunnel.com, proxied: true, comment: "apex web + .well-known/matrix/* (via Tunnel)" }
+  - { type: CNAME, name: www, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "redirect to apex (via Tunnel)" }
+  # OIDC IdP (Zitadel hosted login/registration). Via the Tunnel, proxied.
+  - { type: CNAME, name: id, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "IdP (via Tunnel)" }
+  # MAS (Matrix auth). Via the Tunnel, proxied. (Was missing from the first draft.)
+  - { type: CNAME, name: auth, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "MAS (via Tunnel)" }
+  # Matrix homeserver: client API + federation, both on 443. Via the Tunnel, proxied.
+  - { type: CNAME, name: matrix, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "Synapse (via Tunnel)" }
+  # TURN relay. DNS-only: UDP cannot be proxied or Tunnelled. This record is
+  # the one place the box IP is publicly visible — accepted, TURN needs it.
   - { type: A, name: turn, value: 45.77.162.169, proxied: false, comment: "coturn, DNS-only (UDP)" }
   # Federation fallback if a remote server skips .well-known (most do not).
   - { type: SRV, name: _matrix._tcp, value: "10 0 443 matrix.sevynid.com.", comment: "federation fallback" }
@@ -30,6 +41,11 @@ records:
   - { type: TXT, name: "@", value: "v=DMARC1; p=reject; adkim=s; aspf=s", comment: "reject anything claiming @sevynid.com; add rua= once a reporting mailbox exists" }
   # Certificate issuance policy.
   - { type: TXT, name: "@", value: '0 issue "letsencrypt.org"', comment: "CAA — only Let's Encrypt may issue" }
+
+# NOT in the record set yet — created by later steps, then added here:
+# - Org-domain verification TXT (Zitadel): the value is issued by Zitadel when
+#   the org domain is verified (runbook step 6). It makes the login name
+#   kevon@sevynid.com instead of kevon@<org>. Record it here once issued.
 
 well_known:
   # Served from the apex with Access-Control-Allow-Origin: * and valid TLS.
