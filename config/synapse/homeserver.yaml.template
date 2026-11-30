@@ -1,0 +1,68 @@
+# SevynOS ID — Synapse homeserver config (TEMPLATE)
+#
+# RENDERED on the box by scripts/render-configs.py — NEVER commit the rendered
+# file (it holds secrets). Placeholders are ${VAR} from .env.
+#
+# Server name = apex sevynid.com (Matrix IDs @user:sevynid.com ARE the
+# SevynOS ID). The server name is effectively permanent once users exist.
+# Signing key: Synapse generates /data/sevynid.com.signing.key on first boot
+# if it does not exist — verify it exists after the first start (runbook).
+
+server_name: "sevynid.com"
+public_baseurl: https://matrix.sevynid.com
+pid_file: /data/homeserver.pid
+signing_key_path: "/data/sevynid.com.signing.key"
+
+listeners:
+  - port: 8008
+    tls: false
+    type: http
+    x_forwarded: true
+    bind_addresses: ["::1", "127.0.0.1"]
+    resources:
+      - names: [client, federation]
+        compress: false
+
+database:
+  name: psycopg2
+  args:
+    user: synapse
+    password: ${POSTGRES_SYNAPSE_PASSWORD}
+    database: synapse
+    host: postgres
+    port: 5432
+    cp_min: 5
+    cp_max: 10
+
+media_store_path: /data/media_store
+# Cloudflare proxy caps uploads at 100 MB; keep Synapse's default 50 MB.
+max_upload_size: 50M
+
+# Registration is CLOSED here — accounts are created through the ID (Zitadel)
+# and linked via MAS. Never enable open registration on Synapse directly.
+enable_registration: false
+registration_shared_secret: ${SYNAPSE_REGISTRATION_SHARED_SECRET}
+
+# Delegated auth (MSC3861, stable block — Synapse 1.136+). Synapse owns no
+# passwords and no sessions; MAS is the authority and Synapse verifies tokens
+# against it. `secret` MUST match matrix.secret in the MAS config.
+matrix_authentication_service:
+  enabled: true
+  endpoint: http://mas:8080
+  secret: ${MAS_MATRIX_SECRET}
+
+macaroon_secret_key: ${SYNAPSE_MACAROON_SECRET_KEY}
+form_secret: ${SYNAPSE_FORM_SECRET}
+
+# TURN relay for voice/video calls (coturn on the same box).
+turn_uris:
+  - "turn:turn.sevynid.com:3478?transport=udp"
+  - "turn:turn.sevynid.com:3478?transport=tcp"
+turn_shared_secret: ${TURN_STATIC_AUTH_SECRET}
+turn_user_lifetime: 86400000
+turn_allow_guests: false
+
+# TODO (calls step): MatrixRTC transports + rtc_foci advertisement for
+# Element Call. Keep both the well-known rtc_foci property and the homeserver
+# RTC transports API advertised, or older embedded Element Call fails with
+# MISSING_MATRIX_RTC_TRANSPORT. LiveKit + lk-jwt-service land with that step.

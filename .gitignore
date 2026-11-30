@@ -5,3 +5,12 @@
 
 # Local Docker data if ever bind-mounted during dev.
 data/
+
+# Rendered runtime configs (hold secrets) + generated secrets.
+# The repo holds *.template files only; render on the box with
+# scripts/render-configs.py.
+config/mas/config.yaml
+config/synapse/homeserver.yaml
+config/synapse/*.signing.key
+config/coturn/turnserver.conf
+secrets/

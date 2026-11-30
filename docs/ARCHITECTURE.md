@@ -185,6 +185,30 @@ deliverable mail.
 8. Hardening + backup-restore drill before any real user is invited.
 9. Nothing goes live for real users until Kevon says so.
 
+## Deployment notes (2026-11-30 — pinned stack)
+
+- **Ingress is a Cloudflare Tunnel, not direct 80/443.** The KVM box's ports
+  80/443 are owned by Headscale, so Caddy cannot bind them. cloudflared runs
+  in the stack and forwards to Caddy on :8080 inside the Docker network; TLS
+  terminates at the Cloudflare edge. DNS points at the tunnel (CNAME to
+  `<tunnel-id>.cfargotunnel.com`), not at the box IP — see `dns/records.yaml`.
+  Only coturn publishes host ports (TURN is UDP and cannot go through the
+  Tunnel or the proxy).
+- **Pinned versions** (manifests verified 2026-11-30): Zitadel v4.20.6
+  (+ zitadel-login v4.20.6), MAS 1.30.0 (no `v` prefix — `v1.30.0` does not
+  exist as an image tag), Synapse v1.166.0, Postgres 17.10-alpine, Caddy
+  2.10.0-alpine, coturn 4.7.0, cloudflared 2025.11.1. Bump deliberately, one
+  at a time, with a backup in hand.
+- **Synapse uses the stable MAS block**, not the experimental `msc3861`
+  section (deprecated in Synapse 1.136+): `matrix_authentication_service`
+  with `endpoint: http://mas:8080` and `secret` matching MAS `matrix.secret`.
+- **Secrets never live in git.** `.env` + rendered configs + `secrets/` are
+  git-ignored; `scripts/render-configs.py` generates them on the box.
+  Zitadel's masterkey (exactly 32 chars) can never change after first boot.
+- **Boot is two-phase** (see `docs/runbook.md`): Zitadel first, then MAS +
+  Synapse once the MAS OIDC client exists in Zitadel. No SMTP sender yet —
+  the first accounts are created by the admin with verified emails.
+
 ## Open decisions (in order — one at a time, coordinator does NOT decide)
 
 1. ~~Hosting shape~~ — DECIDED 2026-11-29: KVM box (45.77.162.169) for now;
