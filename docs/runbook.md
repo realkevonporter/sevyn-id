@@ -83,8 +83,9 @@ What that does: generates every `CHANGEME` secret into `.env` (Postgres
 passwords, Zitadel masterkey — exactly 32 chars, never changeable after
 first boot — MAS encryption key + signing keys, Synapse secrets, TURN
 secret), renders `config/mas/config.yaml`,
-`config/synapse/homeserver.yaml`, and `config/coturn/turnserver.conf` from
-their templates, and refuses to finish if any placeholder remains.
+`config/synapse/homeserver.yaml`, `config/coturn/turnserver.conf`, and
+`config/stalwart/bootstrap.json` from their templates, and refuses to
+finish if any placeholder remains.
 
 It **skips the MAS config** on this first run — the Zitadel OIDC client
 doesn't exist yet (step 6). That is expected; the message says so.
@@ -92,7 +93,7 @@ doesn't exist yet (step 6). That is expected; the message says so.
 Verify the render before going further:
 
 ```sh
-grep -rn "CHANGEME" .env config/mas/config.yaml config/synapse/homeserver.yaml config/coturn/turnserver.conf || echo "no placeholders left (MAS config skipped, as expected)"
+grep -rn "CHANGEME" .env config/mas/config.yaml config/synapse/homeserver.yaml config/coturn/turnserver.conf config/stalwart/bootstrap.json || echo "no placeholders left (MAS config skipped, as expected)"
 ls -l config/synapse/   # homeserver.yaml exists; sevynid.com.signing.key does NOT yet (step 7)
 ```
 
@@ -281,7 +282,7 @@ docker compose run --rm --no-deps mas database migrate
 # chowns the config + signing key; the volume it cannot see from the repo.
 chown 991:991 /var/lib/docker/volumes/sevyn-id-synapse-media/_data
 docker compose up -d mas synapse coturn
-docker compose ps   # all 8 services up; zitadel-api/login (healthy)
+docker compose ps   # all 9 services up; zitadel-api/login (healthy)
 ```
 
 **7c. Verify from the outside:**
@@ -341,7 +342,7 @@ password set. Then the same Element X flow → `@test:sevynid.com`.
 
 ```sh
 cd /opt/sevyn-id
-docker compose ps                    # status of all 8 services
+docker compose ps                    # status of all 9 services
 docker compose logs -f <service>     # follow one service's logs
 docker compose pull && docker compose up -d   # update images (pins in .env)
 docker compose restart <service>     # restart one service
@@ -363,6 +364,204 @@ docker compose exec postgres pg_dumpall -U sevynid > /root/sevynid-backup.sql
 lost, the encrypted data is unrecoverable; keep an offline copy somewhere
 safe.
 
+## 10. Mail — Stalwart (Piece A, mail v1)
+
+Stalwart 1.2.2 is the mail server (Rust, one container: SMTP + IMAP/JMAP
++ admin UI). Piece A is deliberately small: the service boots and the
+admin UI answers. Nothing more yet.
+
+**What Piece A does NOT include** (later pieces): no accounts or
+mailboxes, no OIDC directory against Zitadel (Piece D), no DKIM signing
+(Piece F), no Resend relay route (Piece F), no quotas (Piece D), no spam
+tuning (Piece G), no DNS records (Piece B), no TLS certificate (see
+"TLS" below). Do not try to send or receive real mail yet — there is
+no domain, no account, and no certificate.
+
+### 10a. Service and ports
+
+| Item | Value |
+|---|---|
+| Image | `stalwartlabs/stalwart:v1.2.2` (`.env`: `STALWART_IMAGE`) |
+| Container user | UID 2000 (`stalwart`) |
+| Config volume | `sevyn-id-stalwart-etc` → `/etc/stalwart` (named volume, writable — the server writes `config.json` there itself) |
+| Data volume | `sevyn-id-maildata` → `/var/lib/stalwart` (named volume, RocksDB) |
+| Published host ports | `25` (SMTP), `587` (submission), `993` (IMAPS) |
+| Internal only | `8080` (admin UI / JMAP HTTP) — on the `sevynid` network, never published |
+
+**The 1.x config model — read this before touching the config.** Stalwart
+1.x has no `config.toml`. Its configuration lives in its data store; the
+only file is `/etc/stalwart/config.json`, which holds just the data-store
+settings (`{"@type":"RocksDb","path":"/var/lib/stalwart/"}`) and is written
+by the server itself when the setup completes. The setup is completed
+either through the setup wizard or by submitting the **Bootstrap object**
+to the JMAP API (10d below). The repo holds that object as code in
+`config/stalwart/bootstrap.json.template`, rendered by
+`scripts/render-configs.py` to `config/stalwart/bootstrap.json`
+(git-ignored). The template is pure JSON with no comments — JSON has no
+comment syntax, and the render script would copy `#` lines into the
+output and break parsing. The fields, and why each is set this way:
+
+| Field | Value | Why |
+|---|---|---|
+| `defaultHostname` | `mx.sevynid.com` | The MX host (also the PTR target, SCOPE §6). Used in SMTP greetings, headers, and cert requests. |
+| `defaultDomain` | `sevynid.com` | The mail domain — the part after `@`. |
+| `requestTlsCertificate` | `false` | ACME is deferred to the TLS piece (below). With manual DNS the server would try TLS-ALPN-01 on port 443, which Headscale owns — the order would fail and retry forever. |
+| `generateDkimKeys` | `false` | DKIM is Piece F. Keys are generated there, once the DNS piece can publish them. |
+| `dataStore` | RocksDB at `/var/lib/stalwart/` | The default; the named volume. No Postgres — Stalwart uses its own store. |
+| `directory` | `Internal` | The wizard default. The OIDC directory against Zitadel is Piece D; until then the internal directory holds the admin account. |
+| `tracer` | `Stdout`, no ANSI | Docker reads logs from the console (`docker compose logs`). A `Log` file tracer would write to `/var/log/stalwart/`, which does not exist in the container. |
+| `dnsServer` | `Manual` | DNS records are managed by hand in Piece B. Automatic (Cloudflare) DNS management arrives with the TLS piece. |
+
+**587 has no listener yet — expected.** The 1.x default listener set is
+25/465/993/995/4190/443/8080 (no 587, no 143). Port 587 is published now
+so the mapping exists, but a connection to it is refused until the
+submission listener is added in a later piece. Do not "fix" this at
+deploy time.
+
+### 10b. Firewall
+
+```sh
+ufw allow 25/tcp
+ufw allow 587/tcp
+ufw allow 993/tcp
+ufw status   # expect 22, 80, 443 tcp; 25, 587, 993 tcp; 3479 tcp+udp; 61000:61199/udp
+```
+
+### 10c. First boot — capture the bootstrap password
+
+On first start the server finds no `config.json`, so it starts in
+**bootstrap mode**: no mail services, only the setup wizard on plain HTTP
+`:8080` inside the network. It creates a temporary admin account (`admin`,
+random 16-char password) and prints it **once** to container stderr:
+
+```sh
+cd /opt/sevyn-id
+docker compose up -d stalwart
+docker compose logs stalwart 2>&1 | grep -A8 'bootstrap mode'
+# expect the "Stalwart bootstrap mode - temporary administrator account" block
+```
+
+**Never print that password** — not in chat, not in a log, not in a
+screenshot. Capture it into a shell variable for the next step (do not
+echo it), and know it regenerates on every restart while the server is
+still in bootstrap mode — only the most recent block is valid:
+
+```sh
+BOOTSTRAP_PASSWORD=$(docker compose logs stalwart 2>&1 | grep -A8 'bootstrap mode' | grep 'password:' | awk '{print $2}')
+```
+
+### 10d. Submit the bootstrap (scripted path)
+
+The rendered `config/stalwart/bootstrap.json` is the Bootstrap object.
+Submit it to the JMAP API over the container network with HTTP Basic auth
+as the temporary admin (Basic auth works for the JMAP API, including in
+bootstrap mode). `curl` runs on the **box**, against the container's
+network address — the stalwart image itself has no curl:
+
+```sh
+cd /opt/sevyn-id
+./scripts/render-configs.py   # renders config/stalwart/bootstrap.json (no env keys needed)
+STALWART_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q stalwart)")
+jq -n --slurpfile b config/stalwart/bootstrap.json \
+  '{using: ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
+    methodCalls: [["x:Bootstrap/set", {update: {singleton: $b[0]}}, "c1"]]}' \
+  > /tmp/stalwart-bootstrap-request.json
+curl -s -u "admin:${BOOTSTRAP_PASSWORD}" -H 'Content-Type: application/json' \
+  --data-binary @/tmp/stalwart-bootstrap-request.json \
+  "http://${STALWART_IP}:8080/jmap/"
+rm /tmp/stalwart-bootstrap-request.json
+# expect a JSON response with no "error" in the methodResponses — a
+# "notUpdated" entry means the object was rejected; read its description.
+```
+
+**Wizard alternative** (same values as the template — hostname
+`mx.sevynid.com`, domain `sevynid.com`, RocksDB defaults, internal
+directory, Console logging, manual DNS, TLS cert OFF, DKIM keys OFF):
+reach `:8080` through an SSH tunnel to the container address, then open
+the wizard in a browser:
+
+```sh
+ssh -L 8080:${STALWART_IP}:8080 root@45.77.162.169
+# then open http://127.0.0.1:8080/admin locally, sign in as admin
+# with the temporary password from 10c
+```
+
+### 10e. Restart and verify
+
+The server keeps running in bootstrap mode until it is restarted — the
+wizard/API submission only writes the config:
+
+```sh
+docker compose restart stalwart
+docker compose ps   # stalwart shows (healthy) — the image's own healthcheck polls /healthz/live
+docker compose exec caddy wget -q -O /dev/null http://stalwart:8080/healthz/live && echo "stalwart answers on :8080"
+docker compose logs stalwart | tail -20   # no "Startup failed" lines
+```
+
+That is the Piece A acceptance: the container starts, the healthcheck
+goes green, and the admin listener answers inside the network. Two
+things that look like failures but are not: (1) signing in to the WebUI
+over plain HTTP on `:8080` after the restart fails with `Unknown client
+id` — in normal operation the WebUI only accepts sign-in over HTTPS on
+the server hostname, which does not exist until the TLS piece; (2) a
+connection to host port 587 is refused — no submission listener yet
+(10a).
+
+### TLS — recommendation for the mail ports (researched, not yet built)
+
+**Recommended approach: Stalwart's built-in ACME with the DNS-01
+challenge via Cloudflare** (a later piece wires it; nothing in Piece A
+implements it).
+
+Why this one: the box's host ports 80/443 are owned by Headscale, so
+ACME HTTP-01 (needs port 80 reachable) and TLS-ALPN-01 (needs port 443
+reachable) cannot work for Stalwart at all. DNS-01 proves control of the
+domain by publishing a temporary TXT record through the Cloudflare API,
+so validation needs no inbound connection on any port — Stalwart can
+keep issuing and renewing its own certificate for IMAPS (993) and
+submission (587) while Headscale keeps 443. This is Stalwart's
+documented path for exactly this situation (a reverse proxy owning 443
+on the same machine): a Cloudflare DNS provider object plus an ACME
+provider object with `challengeType: Dns01`, with the Domain's
+`dnsManagement` and `certificateManagement` both set to Automatic.
+The certificate must cover both `mx.sevynid.com` and `imap.sevynid.com`
+(the MX hostname and the IMAP hostname from SCOPE §6). It needs a
+Cloudflare API token scoped to the `sevynid.com` zone with DNS edit
+permission — a secret, kept in `.env` / the server, never in git.
+
+Alternatives considered and not recommended: **certbot with the
+Cloudflare DNS plugin on the host** — it works, but it is a second
+certificate pipeline (host cron, cert files synced into the container,
+reloads on renewal) for a job Stalwart already does natively against the
+same Cloudflare zone; and **copying Caddy-issued certs into Stalwart** —
+same file-sync problem, and Caddy's certs cover the Tunnel hostnames,
+not the mail hostnames.
+
+Until the TLS piece lands, the 993 (and 465) listeners present
+Stalwart's self-signed `localhost` certificate. Clients will warn.
+**Do not accept the warning and do not point real mail clients at 993
+yet.** One gotcha for the TLS piece, from operators' notes: ACME
+issuance runs as a scheduled `AcmeRenewal` task, not at boot — if no
+task is queued, nothing happens and no log line says so. If the
+certificate does not arrive, check Management › Tasks › Scheduled and
+trigger `AcmeRenewal` by hand.
+
+### Volumes — do not destroy
+
+```sh
+# NEVER run `docker compose down -v`: it destroys sevyn-id-maildata
+# (all mail + the stored config) and sevyn-id-stalwart-etc (config.json).
+# Losing sevyn-id-stalwart-etc alone re-triggers the setup wizard on the
+# next start even though the data store is intact — recover by restoring
+# config.json (it holds only {"@type":"RocksDb","path":"/var/lib/stalwart/"})
+# into the volume, not by re-running the wizard against the existing store
+# (the wizard refuses a non-empty store).
+```
+
+**Backups are still owed** (SCOPE §7): no backup story exists for mail
+yet, and mail must not launch for real users before one does. The backup
++ restore drill is its own later piece and a launch gate.
+
 ## Troubleshooting
 
 | Symptom | First check |
@@ -376,6 +575,12 @@ safe.
 | Voice/video calls fail | `turn.sevynid.com` resolves to the box IP? UFW host port + relay range open (step 1)? `turn_allow_guests: false` is intended — guests can't use TURN |
 | `docker compose` not found | Step 1 — the plugin binary, not apt's `docker-compose` 1.29.2 |
 | Postgres init didn't run | `init.sh` runs only on the first boot of an empty volume — if the volume already exists, roles/DBs must be created by hand |
+| Stalwart exits at start | `docker compose logs stalwart` — a config that cannot be read stops it with `Startup failed: Failed to read/parse data store settings`; a data directory owned by another user also stops it — `chown 2000:2000` the two volume dirs (`/var/lib/docker/volumes/sevyn-id-maildata/_data` and `.../sevyn-id-stalwart-etc/_data`) and restart |
+| Stalwart shows the setup wizard again | `/etc/stalwart/config.json` is missing (volume not mounted / deleted) — restore the file into the volume (§10, "Volumes"); do NOT re-run the wizard against the existing store |
+| Stalwart bootstrap password rejected | It regenerates on every bootstrap-mode restart — only the most recent block in `docker compose logs stalwart` is valid (§10c) |
+| Port 587 connection refused | Expected until the submission listener is added in a later piece — the 1.x default listeners have no 587 (§10a) |
+| `/admin` returns 404 | The server downloads the WebUI from GitHub at first start and the download failed (outbound HTTPS blocked) — the log holds a `resource.error` event |
+| IMAPS (993) certificate warning | Expected until the TLS piece (§10, "TLS") — the server presents a self-signed `localhost` cert; do not accept the warning, do not use 993 from real clients yet |
 
 ## Not in this runbook (separate work)
 

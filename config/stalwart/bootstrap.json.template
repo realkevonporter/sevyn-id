@@ -1,0 +1,20 @@
+{
+  "dataStore": {
+    "@type": "RocksDb",
+    "path": "/var/lib/stalwart/"
+  },
+  "defaultDomain": "sevynid.com",
+  "defaultHostname": "mx.sevynid.com",
+  "directory": {
+    "@type": "Internal"
+  },
+  "dnsServer": {
+    "@type": "Manual"
+  },
+  "generateDkimKeys": false,
+  "requestTlsCertificate": false,
+  "tracer": {
+    "@type": "Stdout",
+    "ansi": false
+  }
+}
