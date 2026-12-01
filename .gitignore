@@ -13,4 +13,5 @@ config/mas/config.yaml
 config/synapse/homeserver.yaml
 config/synapse/*.signing.key
 config/coturn/turnserver.conf
+config/stalwart/bootstrap.json
 secrets/

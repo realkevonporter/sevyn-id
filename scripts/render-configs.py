@@ -13,11 +13,17 @@ What it does:
      shell-special characters) except the admin password, which includes
      symbols for Zitadel's complexity policy.
   2. Generates MAS signing keys once (openssl) under secrets/mas/*.pem.
-  3. Renders config/mas/config.yaml, config/synapse/homeserver.yaml and
-     config/coturn/turnserver.conf from their *.template files, then
-     chowns the service-owned ones (MAS runs as UID 65532, Synapse as
-     UID 991 — a 600 root-owned rendered config is unreadable by the
-     service).
+  3. Renders config/mas/config.yaml, config/synapse/homeserver.yaml,
+     config/coturn/turnserver.conf and config/stalwart/bootstrap.json
+     from their *.template files, then chowns the service-owned ones
+     (MAS runs as UID 65532, Synapse as UID 991 — a 600 root-owned
+     rendered config is unreadable by the service). The Stalwart
+     bootstrap file is the exception: it is submitted to the server's
+     JMAP API at deploy time (runbook §10), not mounted into the
+     container, so it needs no chown — and Stalwart 1.x has no
+     config.toml at all (its config lives in its data store; the
+     bootstrap only writes /etc/stalwart/config.json, which holds the
+     data-store settings). Do NOT add a config.toml for Stalwart.
   4. Verifies no placeholder remains in any rendered file. Fails loudly
      otherwise. Never prints a secret value — only key names and whether
      each was generated or kept.
@@ -102,11 +108,15 @@ FILE_OWNERS = {
 SYNAPSE_UID = 991
 
 # (template, output, required env keys) — required keys must be non-empty.
+# The Stalwart bootstrap needs no env keys: the hostname/domain are fixed
+# for this repo (mx.sevynid.com / sevynid.com) and the rest are the
+# minimal-boot choices documented in docs/runbook.md §10.
 TEMPLATES = [
     ("config/mas/config.yaml.template", "config/mas/config.yaml",
      ["MAS_ZITADEL_CLIENT_ID", "MAS_ZITADEL_CLIENT_SECRET"]),
     ("config/synapse/homeserver.yaml.template", "config/synapse/homeserver.yaml", []),
     ("config/coturn/turnserver.conf.template", "config/coturn/turnserver.conf", []),
+    ("config/stalwart/bootstrap.json.template", "config/stalwart/bootstrap.json", []),
 ]
 
 # Fixed defaults for non-secret settings: filled in when missing or empty

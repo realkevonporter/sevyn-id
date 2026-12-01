@@ -6,8 +6,10 @@
 #
 # Ingress: Cloudflare Tunnel (cloudflared) — the box's ports 80/443 are owned
 # by Headscale, so Caddy listens on :8080 inside the sevynid network only and
-# nothing here publishes 80/443. Only coturn publishes host ports (TURN is UDP
-# and cannot go through the Tunnel or the Cloudflare proxy).
+# nothing here publishes 80/443. Only coturn and stalwart publish host ports
+# (TURN is UDP and cannot go through the Tunnel or the Cloudflare proxy; raw
+# mail protocols — SMTP 25, submission 587, IMAPS 993 — cannot either).
+# Stalwart's admin UI on :8080 stays INTERNAL on the sevynid network only.
 #
 # Boot order (see docs/runbook.md — MAS needs a Zitadel OIDC client first):
 #   1. docker compose up -d postgres zitadel-api zitadel-login caddy cloudflared
@@ -20,6 +22,9 @@
 #   Zitadel v4.20.6 (2026-11-25) | MAS 1.30.0 (2026-11-24, no "v" prefix)
 #   Synapse v1.166.0 (2026-11-24) | Postgres 17.10-alpine
 #   Caddy 2.10.0-alpine | coturn 4.7.0 | cloudflared 2025.11.1
+#   Stalwart v1.2.2 (verified 2026-12-01 via the Docker Hub API;
+#   stalwartlabs/stalwart — the old stalwartlabs/mail-server image is
+#   archived, last tag v0.11.8)
 
 name: sevyn-id
 
@@ -225,6 +230,50 @@ services:
     networks:
       - sevynid
 
+  # Mail server (Stalwart 1.2.2, Rust, AGPL-3.0). One container: SMTP +
+  # IMAP/JMAP + spam filtering + admin UI. Mail v1, Piece A: the service
+  # boots and the admin UI answers — nothing more yet (no accounts, no
+  # OIDC directory, no DKIM, no relay; those are later pieces).
+  #
+  # 1.x config model (verified against the official docs 2026-12-01 —
+  # this is NOT the 0.16 TOML config.toml): there is no config file to
+  # render. The server starts in bootstrap mode and writes
+  # /etc/stalwart/config.json itself when the setup is completed, either
+  # through the setup wizard or by submitting the Bootstrap object
+  # (config/stalwart/bootstrap.json, rendered by
+  # scripts/render-configs.py) to the JMAP API — see docs/runbook.md §10.
+  # That is why /etc/stalwart is a NAMED VOLUME, not a :ro bind mount
+  # like the other services: a read-only mount would stop the server
+  # writing config.json and bootstrap would fail. Both volumes must
+  # persist: losing sevyn-id-stalwart-etc re-triggers the setup wizard,
+  # losing sevyn-id-maildata loses all mail and the stored config.
+  #
+  # Ports published: 25 (SMTP), 587 (submission), 993 (IMAPS) only.
+  # Port 8080 (admin UI / JMAP HTTP) stays INTERNAL on the sevynid
+  # network — the admin UI must not be publicly reachable; Bulwark
+  # (Piece C) will reach it over the container network. Host 443 is
+  # owned by Headscale, so the container's 443 listener is NOT published.
+  # NOTE: 587 is published but has no listener yet — the 1.x default
+  # listener set is 25/465/993/995/4190/443/8080 (no 587, no 143), so a
+  # connection to 587 is refused until the submission listener is added
+  # in a later piece. That is expected, not a failure.
+  #
+  # init: true — the official image docs run the container with --init.
+  # No healthcheck here: the image declares its own (/healthz/live).
+  stalwart:
+    image: ${STALWART_IMAGE:-stalwartlabs/stalwart:v1.2.2}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "25:25"
+      - "587:587"
+      - "993:993"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - sevyn-id-maildata:/var/lib/stalwart
+    networks:
+      - sevynid
+
 networks:
   sevynid:
     name: sevyn-id
@@ -240,3 +289,7 @@ volumes:
     name: sevyn-id-synapse-media
   zitadel-bootstrap:
     name: sevyn-id-zitadel-bootstrap
+  stalwart-etc:
+    name: sevyn-id-stalwart-etc
+  sevyn-id-maildata:
+    name: sevyn-id-maildata
