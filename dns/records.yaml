@@ -1,48 +1,88 @@
 # SevynOS ID — DNS plan as code.
 #
-# PROPOSED ONLY — NOT APPLIED. No record here has been written to Cloudflare.
-# Applying it is mechanical (docs/runbook.md step 4) once the Tunnel exists:
-# the tunnel id fills in below, and the CNAMEs point at it.
+# LIVE — applied to Cloudflare (zone 29a7d5d4894d746db6e9223355375874).
+# The pre-mail records (tunnel CNAMEs, turn A, SRV, SPF, DMARC, CAA)
+# were applied 2026-11-30. The mail v1 records (MX, mx./imap. A,
+# mail. CNAME, _mta-sts, _smtp._tls, DMARC rua=) were applied
+# 2026-12-01 (mail v1, Piece B). 19 records live as of 2026-12-01.
 #
-# Zone: 29a7d5d4894d746db6e9223355375874 (active; verified 2026-11-29: 0 records).
 # Deployment target (decided 2026-11-29): the current KVM bare-metal box.
 # Ingress (decided 2026-11-30): Cloudflare Tunnel — the box's 80/443 are
 # owned by Headscale, so nothing serves HTTP(S) directly from the box.
-# Only TURN is DNS-only (UDP cannot be proxied or Tunnelled).
+# Only TURN and the raw mail hosts (mx./imap.) are DNS-only (UDP / raw
+# TCP cannot be proxied or Tunnelled).
+#
+# OWED (not a record yet): DKIM TXT (<selector>._domainkey.sevynid.com).
+# Stalwart generates its DKIM key after it deploys (Piece A); the public
+# key is published here in a follow-up once the key exists. Until then
+# the domain has no DKIM record of its own (the resend._domainkey TXT
+# below belongs to the Resend outbox relay, not to Stalwart).
 
 domain: sevynid.com
-# Filled in at tunnel creation (runbook step 4). Until then, keep as-is:
-# no CNAME below is valid without it.
-tunnel_id: CHANGEME
-tunnel_target: CHANGEME.cfargotunnel.com
-# The box IP is used ONLY for the DNS-only TURN record. It is never the
-# target of a proxied record.
+tunnel_id: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae
+tunnel_target: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com
+# The box IP is used ONLY for the DNS-only records (TURN, mx., imap.).
+# It is never the target of a proxied record.
 target_host: 45.77.162.169  # current KVM bare-metal box (decided 2026-11-29)
 target_host_ipv6: null     # TBD at provisioning; no AAAA is better than a wrong AAAA
 
 records:
   # Apex web presence + Matrix .well-known delegation. Via the Tunnel, proxied.
-  - { type: CNAME, name: "@", value: CHANGEME.cfargotunnel.com, proxied: true, comment: "apex web + .well-known/matrix/* (via Tunnel)" }
-  - { type: CNAME, name: www, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "redirect to apex (via Tunnel)" }
+  - { type: CNAME, name: "@", value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "apex web + .well-known/matrix/* (via Tunnel)" }
+  - { type: CNAME, name: www, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "redirect to apex (via Tunnel)" }
   # OIDC IdP (Zitadel hosted login/registration). Via the Tunnel, proxied.
-  - { type: CNAME, name: id, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "IdP (via Tunnel)" }
+  - { type: CNAME, name: id, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "IdP (via Tunnel)" }
   # MAS (Matrix auth). Via the Tunnel, proxied. (Was missing from the first draft.)
-  - { type: CNAME, name: auth, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "MAS (via Tunnel)" }
+  - { type: CNAME, name: auth, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "MAS (via Tunnel)" }
   # Matrix homeserver: client API + federation, both on 443. Via the Tunnel, proxied.
-  - { type: CNAME, name: matrix, value: CHANGEME.cfargotunnel.com, proxied: true, comment: "Synapse (via Tunnel)" }
+  - { type: CNAME, name: matrix, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "Synapse (via Tunnel)" }
   # TURN relay. DNS-only: UDP cannot be proxied or Tunnelled. This record is
-  # the one place the box IP is publicly visible — accepted, TURN needs it.
+  # the one place the box IP was publicly visible — mx./imap. now join it.
   - { type: A, name: turn, value: 45.77.162.169, proxied: false, comment: "coturn, DNS-only (UDP)" }
   # Federation fallback if a remote server skips .well-known (most do not).
   - { type: SRV, name: _matrix._tcp, value: "10 0 443 matrix.sevynid.com.", comment: "federation fallback" }
-  # Anti-spoofing until real mail lands (separate mail domain, later).
-  - { type: MX, name: "@", value: "0 .", comment: "null MX (RFC 7505) — we accept no mail here" }
-  - { type: TXT, name: "@", value: "v=spf1 -all", comment: "this domain sends no mail (hard-fail)" }
-  - { type: TXT, name: "@", value: "v=DMARC1; p=reject; adkim=s; aspf=s", comment: "reject anything claiming @sevynid.com; add rua= once a reporting mailbox exists" }
+  # --- Mail v1 (applied 2026-12-01, Piece B) ---
+  # The null MX (RFC 7505) is gone: the domain now accepts mail.
+  - { type: MX, name: "@", value: "10 mx.sevynid.com", proxied: false, comment: "mail v1 MX — Stalwart (Piece B). Replaces the null MX." }
+  # MX host. DNS-only: raw SMTP (port 25) cannot go through the proxy/Tunnel.
+  - { type: A, name: mx, value: 45.77.162.169, proxied: false, comment: "mail v1 MX host, DNS-only (Piece B)" }
+  # IMAP host. DNS-only: raw IMAP (993) cannot go through the Tunnel.
+  # Same IP as mx. — separate names keep each name's job obvious and let
+  # IMAP move independently later.
+  - { type: A, name: imap, value: 45.77.162.169, proxied: false, comment: "mail v1 IMAP host, DNS-only (Piece B)" }
+  # Webmail. Via the Tunnel, proxied — same shape as id./matrix./auth.
+  - { type: CNAME, name: mail, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "webmail (via Tunnel) (Piece B)" }
+  # MTA-STS: tells senders to require TLS. The policy itself must be
+  # served at https://mta-sts.sevynid.com/.well-known/mta-sts.txt
+  # (mode: enforce, max_age 1 week at launch — owed, not a DNS record).
+  - { type: TXT, name: _mta-sts, value: "v=STSv1; id=20261201", comment: "MTA-STS (Piece B)" }
+  # TLS-RPT: senders report TLS failures to the DMARC mailbox.
+  - { type: TXT, name: _smtp._tls, value: "v=TLSRPTv1; rua=mailto:dmarc@sevynid.com", comment: "TLS-RPT (Piece B)" }
+  # Anti-spoofing.
+  # SPF stays v=spf1 -all BY DECISION (coordinator, 2026-12-01): with
+  # Resend as the outbox relay, no mail is ever sent directly from the
+  # box IP, so the box IP does not belong in the SPF. SPF for the outbox
+  # is satisfied via the Return-Path subdomain (send.sevynid.com, below),
+  # and DMARC alignment is satisfied via DKIM (d=sevynid.com). -all is
+  # the strictest correct posture. Do NOT add ip4:45.77.162.169 here
+  # unless the outbox stops going through Resend (see SCOPE.md §6/§8.2).
+  - { type: TXT, name: "@", value: "v=spf1 -all", comment: "this domain sends no mail directly (hard-fail); outbox goes via Resend (send. subdomain below)" }
+  - { type: TXT, name: "@", value: "v=DMARC1; p=reject; adkim=s; aspf=s; rua=mailto:dmarc@sevynid.com", comment: "reject anything claiming @sevynid.com; aggregate reports to dmarc@ (rua= added Piece B)" }
   # Certificate issuance policy.
   - { type: TXT, name: "@", value: '0 issue "letsencrypt.org"', comment: "CAA — only Let's Encrypt may issue" }
+  # --- Resend outbox relay (added 2026-12-01, not Piece B) ---
+  # Return-Path subdomain + DKIM for the Resend relay that carries the
+  # system-only outbox (Zitadel verification codes). CNAME-verified in
+  # Resend. These records belong to the outbox setup, not the mail v1
+  # DNS piece — listed here so this file matches the live zone.
+  - { type: CNAME, name: send, value: send.forge.rmta.net, proxied: false, comment: "Resend Return-Path subdomain (outbox relay)" }
+  - { type: CNAME, name: rsend, value: rsend.forge.rmta.net, proxied: false, comment: "Resend (outbox relay)" }
+  - { type: TXT, name: resend._domainkey, value: "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDM3q/wlod9mqHKJs0aOe6R2bKVdTLz9lWLCJlq1Bm2ltM5WsJwwD9j0RKuqsk9bAJLnGxaH9PrmFzGxDEI10otnYUwAzT3MBqXTIJ3JrBlHB+HrS5IqkuqxBuE9qbeyu0CBct6J41etBge/FSisoXBkniygbF+atzpTeO6m5CYnwIDAQAB", comment: "Resend DKIM public key (outbox relay)" }
 
 # NOT in the record set yet — created by later steps, then added here:
+# - DKIM TXT (<selector>._domainkey.sevynid.com): Stalwart generates the
+#   key after it deploys (Piece A). Publish the public key here once it
+#   exists — OWED, see the header note.
 # - Org-domain verification TXT (Zitadel): the value is issued by Zitadel when
 #   the org domain is verified (runbook step 6). It makes the login name
 #   kevon@sevynid.com instead of kevon@<org>. Record it here once issued.
