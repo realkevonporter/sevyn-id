@@ -5,8 +5,8 @@
 port: 7880                  # HTTP and WebSocket; keep it behind the reverse proxy
 rtc:
   tcp_port: 7881            # ICE over TCP, used when UDP is blocked
-  port_range_start: 50000   # UDP media range; open it on the firewall
-  port_range_end: 60000
+  port_range_start: 40000   # UDP media range (below coturn's 49152-65535); open it on the firewall
+  port_range_end: 40999
   use_external_ip: true     # find the public IP with STUN; set node_ip instead if that gets it wrong
 keys:
   lk-matrixrtc: PASTE_SECRET_HERE
