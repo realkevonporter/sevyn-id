@@ -1,0 +1,40 @@
+/* Sevyn theme for Bulwark — v2 manifest companion.
+   Bulwark keeps only --color-* rules under :root (light) and .dark
+   (dark) in theme.css; every other rule is dropped at install.
+   Tokens are the Sevyn ID landing-page tokens (DESIGN.md §3.5):
+   light bg #F2F2F7 / dark bg #06080F, light violet #5B5BD6,
+   dark violet #8B8BFF. Contrast (WCAG, computed 2026-12-02):
+   #8B8BFF on #06080F = 6.89:1 (AA), #5B5BD6 on #F2F2F7 = 4.81:1 (AA);
+   both primary-foreground pairings also pass AA. */
+
+:root {
+  --color-background: #F2F2F7;
+  --color-foreground: #0f172a;
+  --color-primary: #5B5BD6;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f8fafc;
+  --color-secondary-foreground: #0f172a;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #59687c;
+  --color-accent: #dbeafe;
+  --color-accent-foreground: #1e40af;
+  --color-border: #e2e8f0;
+  --color-input: #e2e8f0;
+  --color-ring: #2563eb;
+}
+
+.dark {
+  --color-background: #06080F;
+  --color-foreground: #fafafa;
+  --color-primary: #8B8BFF;
+  --color-primary-foreground: #171717;
+  --color-secondary: #262626;
+  --color-secondary-foreground: #fafafa;
+  --color-muted: #262626;
+  --color-muted-foreground: #adadad;
+  --color-accent: #1e3a8a;
+  --color-accent-foreground: #dbeafe;
+  --color-border: rgba(128, 128, 128, 0.3);
+  --color-input: #262626;
+  --color-ring: #d4d4d4;
+}
