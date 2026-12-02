@@ -103,7 +103,7 @@ services:
     command: start-from-init --masterkey "${ZITADEL_MASTERKEY:?set ZITADEL_MASTERKEY in .env (exactly 32 chars)}"
     environment:
       ZITADEL_PORT: 8080
-      ZITADEL_EXTERNALDOMAIN: ${SEVYNID_ID_DOMAIN:-id.sevynid.com}
+      ZITADEL_EXTERNALDOMAIN: ${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com}
       ZITADEL_EXTERNALPORT: 443
       ZITADEL_EXTERNALSECURE: "true"
       ZITADEL_TLS_ENABLED: "false"
@@ -128,10 +128,10 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: SevynOS Login
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
-      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/
-      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/login?authRequest=
-      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/logout?post_logout_redirect=
-      ZITADEL_SAML_DEFAULTLOGINURLV2: https://${SEVYNID_ID_DOMAIN:-id.sevynid.com}/ui/v2/login/login?samlRequest=
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com}/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: https://${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com}/ui/v2/login/login?samlRequest=
       ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: "true"
     healthcheck:
       test: ["CMD", "/app/zitadel", "ready"]
@@ -158,7 +158,7 @@ services:
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
       ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
       ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_SESSION_COOKIE_SECRET:?set LOGIN_SESSION_COOKIE_SECRET in .env}
-      CUSTOM_REQUEST_HEADERS: Host:${SEVYNID_ID_DOMAIN:-id.sevynid.com},X-Forwarded-Proto:https
+      CUSTOM_REQUEST_HEADERS: Host:${SEVYNID_AUTH_DOMAIN:-auth.sevynid.com},X-Forwarded-Proto:https
     healthcheck:
       test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
       interval: 10s
@@ -285,8 +285,10 @@ services:
   # Auth: SSO only (OAUTH_ONLY=true, server-enforced since 1.22.1) via the
   # Zitadel Bulwark client (public PKCE, no secret; JWT access tokens;
   # client id 402133412275552259). OAUTH_ISSUER_URL is
-  # https://id.sevynid.com — NOT auth.sevynid.com (that host is MAS's own
-  # issuer; the DESIGN.md value was proven wrong live, see box/NOTES.md §0).
+  # https://auth.sevynid.com — Zitadel moved there in the hostname swap
+  # (2026-12-02); auth.sevynid.com used to be MAS's own issuer, and the
+  # pre-swap value https://id.sevynid.com is now a redirect (see
+  # config/caddy/Caddyfile).
   # OAUTH_END_SESSION=false: signing out of mail must not kill the
   # sevynid.com session — trade-off: "Sign in with SSO" then silently signs
   # the same person straight back in while the Zitadel session lives.
@@ -325,7 +327,7 @@ services:
       OAUTH_ENABLED: "true"
       OAUTH_ONLY: "true"
       OAUTH_CLIENT_ID: "402133412275552259"
-      OAUTH_ISSUER_URL: "https://id.sevynid.com"
+      OAUTH_ISSUER_URL: "https://auth.sevynid.com"
       OAUTH_SCOPES: "openid profile email offline_access"
       OAUTH_POST_LOGOUT_REDIRECT_URI: "https://mail.sevynid.com/login"
       OAUTH_END_SESSION: "false"

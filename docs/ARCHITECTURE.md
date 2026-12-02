@@ -31,12 +31,12 @@ Sources: [research-idp-homeserver.md](research/research-idp-homeserver.md),
   SevynOS setup / any service ── "Sign in with SevynOS ID" (OIDC) ──►
                          ┌─────────────────────┐
                          │  Zitadel (IdP)      │  owns users, passwords,
-                         │  id.sevynid.com     │  handles, email verification
+                         │  auth.sevynid.com   │  handles, email verification
                          └──────┬──────────────┘
                                 │ upstream OIDC
                          ┌──────▼──────────────┐
                          │  MAS                │  Matrix auth: sessions,
-                         │  auth.sevynid.com   │  registration policy, tokens
+                         │  mas.sevynid.com    │  registration policy, tokens
                          └──────┬──────────────┘
                                 │ delegated auth (MSC3861)
               ┌─────────────────▼──────────────┐
@@ -132,8 +132,9 @@ to hide the origin IP, not a replacement for a box.
 See [dns-plan.md](dns-plan.md) and `../dns/records.yaml`. In brief:
 
 - Server name = apex, so users are `@user:sevynid.com` — effectively permanent
-  once users exist. `matrix.sevynid.com` hosts Synapse; `id.sevynid.com`
-  hosts the IdP; both proxied. Apex serves the web presence +
+  once users exist. `matrix.sevynid.com` hosts Synapse; `auth.sevynid.com`
+  hosts the IdP (hostname swap, 2026-12-02); `mas.sevynid.com` hosts MAS;
+  `id.sevynid.com` redirects to the sign-in page on `auth.`; all proxied. Apex serves the web presence +
   `.well-known/matrix/server` → `matrix.sevynid.com:443` and
   `.well-known/matrix/client`.
 - `turn.sevynid.com` DNS-only (UDP). `_matrix._tcp` SRV as federation

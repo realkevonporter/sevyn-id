@@ -140,6 +140,8 @@ goes into the box `.env` only, never into the repo or a chat.
     { "hostname": "www.sevynid.com", "service": "http://caddy:8080" },
     { "hostname": "id.sevynid.com", "service": "http://caddy:8080" },
     { "hostname": "auth.sevynid.com", "service": "http://caddy:8080" },
+    { "hostname": "mas.sevynid.com", "service": "http://caddy:8080" },
+    { "hostname": "mail.sevynid.com", "service": "http://caddy:8080" },
     { "hostname": "matrix.sevynid.com", "service": "http://caddy:8080" },
     { "service": "http_status:404" }
 ] } }
@@ -154,12 +156,12 @@ goes into the box `.env` only, never into the repo or a chat.
 ```
 
 **4d. Apply the DNS records** from `dns/records.yaml` (apex, www, id,
-auth, matrix as CNAMEs to `<tunnel-id>.cfargotunnel.com`, proxied; turn as
+auth, mas, matrix, mail as CNAMEs to `<tunnel-id>.cfargotunnel.com`, proxied; turn as
 a DNS-only A record to 45.77.162.169; SRV, null MX, SPF, DMARC, CAA as
 written). Then verify each one resolves:
 
 ```sh
-for h in sevynid.com www.sevynid.com id.sevynid.com auth.sevynid.com matrix.sevynid.com; do
+for h in sevynid.com www.sevynid.com id.sevynid.com auth.sevynid.com mas.sevynid.com matrix.sevynid.com mail.sevynid.com; do
   dig +short "$h" | head -3
 done
 dig +short turn.sevynid.com   # expect 45.77.162.169
@@ -190,11 +192,11 @@ Verify from the outside (the Tunnel must be up — if `cloudflared` is not
 connected, nothing below answers):
 
 ```sh
-curl -s -o /dev/null -w '%{http_code}\n' https://id.sevynid.com/ui/v2/login/healthy   # expect 200
+curl -s -o /dev/null -w '%{http_code}\n' https://auth.sevynid.com/ui/v2/login/healthy   # expect 200
 curl -s https://sevynid.com/.well-known/matrix/server   # expect {"m.server":"matrix.sevynid.com:443"} — Caddy serves this statically from phase 1 on
 ```
 
-Then sign in to the Zitadel console at `https://id.sevynid.com` as
+Then sign in to the Zitadel console at `https://auth.sevynid.com` as
 `kevon` with the `ZITADEL_ADMIN_PASSWORD` from `.env`. You should land in
 the Console as the org owner.
 
@@ -229,12 +231,12 @@ instead of `kevon@<org>`):
 
 1. Console → Applications → New → **Web**, name `mas`.
 2. Grant type **Authorization Code**, response type **Code**.
-3. Redirect URIs: `https://auth.sevynid.com/upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`
+3. Redirect URIs: `https://mas.sevynid.com/upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`
    (exactly — the provider id in the MAS config is the ULID
    `01M8NT4NX1VQTRATQP5F0KYX5J`, not a name; MAS requires a ULID. See the
    comment on `upstream_oauth2.providers.0.id` in
    `config/mas/config.yaml.template`.)
-4. Post-logout redirect URI: `https://auth.sevynid.com/`.
+4. Post-logout redirect URI: `https://mas.sevynid.com/`.
 5. Note the **client id** and **client secret** (secret shown once).
 
 **6c. Render the MAS config** (SSH, in `/opt/sevyn-id`):
@@ -288,8 +290,8 @@ docker compose ps   # all 9 services up; zitadel-api/login (healthy)
 **7c. Verify from the outside:**
 
 ```sh
-curl -s https://auth.sevynid.com/.well-known/openid-configuration | head -c 300
-# expect JSON with "issuer": "https://auth.sevynid.com/"
+curl -s https://mas.sevynid.com/.well-known/openid-configuration | head -c 300
+# expect JSON with "issuer": "https://mas.sevynid.com/"
 curl -s https://matrix.sevynid.com/_matrix/client/versions
 # expect {"versions": ["r0.0.1", ...]}
 curl -s https://sevynid.com/.well-known/matrix/server
@@ -567,7 +569,7 @@ yet, and mail must not launch for real users before one does. The backup
 | Symptom | First check |
 |---|---|
 | Nothing public answers | `docker compose logs cloudflared` — tunnel connected? Token right? |
-| `id.sevynid.com` 502/blank | `docker compose ps` — zitadel-api/login healthy? `docker compose logs caddy` |
+| `auth.sevynid.com` 502/blank | `docker compose ps` — zitadel-api/login healthy? `docker compose logs caddy` |
 | Zitadel login loops / 500 | `docker compose logs zitadel-api` — first-instance setup finished? Masterkey 32 chars? |
 | MAS login fails at Zitadel | Redirect URI exact match (`.../upstream/callback/01M8NT4NX1VQTRATQP5F0KYX5J`)? Client id/secret in `.env` + config re-rendered? |
 | Synapse won't start | Signing key exists (7a)? MAS secret matches on both sides? Permission error on /data — config/key chown (render) + media-volume chown (7b)? `docker compose logs synapse` |
