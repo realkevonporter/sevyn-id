@@ -100,9 +100,14 @@
   }
   .wordmark { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
   .wordmark span { color: var(--accent); }
-  nav { display: flex; gap: 24px; margin-left: auto; }
+  nav { display: flex; gap: 24px; margin-left: auto; align-items: center; }
   nav a { color: var(--text-secondary); font-size: 13px; }
   nav a:hover { color: var(--text); text-decoration: none; }
+  nav a.nav-cta {
+    background: var(--accent); color: var(--on-accent);
+    border-radius: 999px; padding: 6px 12px; font-weight: 600;
+  }
+  nav a.nav-cta:hover { color: var(--on-accent); opacity: 0.88; }
   .status-chip {
     display: inline-flex; align-items: center; gap: 8px;
     background: var(--chip-bg); color: var(--accent-text);
@@ -192,9 +197,8 @@
   /* Mail split */
   .mail-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .mail-now { background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; padding: 20px; }
-  .mail-later { background: transparent; border: 1px dashed var(--border); border-radius: 12px; padding: 20px; }
-  .mail-now h3, .mail-later h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-  .mail-now p, .mail-later p { color: var(--text-secondary); font-size: 13px; }
+  .mail-now h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .mail-now p { color: var(--text-secondary); font-size: 13px; }
 
   /* Status */
   .status-card {
@@ -218,7 +222,9 @@
     .cols, .cards-3, .handle-points, .mail-split { grid-template-columns: 1fr; }
     h1 { font-size: 34px; }
     .handle { font-size: 24px; }
-    nav { display: none; }
+    .nav-section { display: none; }
+    nav { gap: 12px; }
+    .status-chip { display: none; }
     .theme-toggle { margin-left: auto; }
   }
 </style>
@@ -229,17 +235,20 @@
   <div class="topbar">
     <div class="wordmark">Sevyn <span>ID</span></div>
     <nav>
-      <a href="#what">What it is</a>
-      <a href="#handle">Your handle</a>
-      <a href="#messages">Messages &amp; calls</a>
-      <a href="#privacy">Privacy</a>
+      <a class="nav-section" href="#what">What it is</a>
+      <a class="nav-section" href="#handle">Your handle</a>
+      <a class="nav-section" href="#messages">Messages &amp; calls</a>
+      <a class="nav-section" href="#privacy">Privacy</a>
+      <a href="https://mail.sevynid.com/">Mail</a>
+      <a href="https://id.sevynid.com/ui/v2/login/login">Sign in</a>
+      <a class="nav-cta" href="https://id.sevynid.com/ui/v2/login/register">Sign up</a>
     </nav>
     <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">
       <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <span class="theme-label">Dark</span>
     </button>
-    <span class="status-chip"><span class="dot"></span>In development</span>
+    <span class="status-chip"><span class="dot"></span>Signup open</span>
   </div>
 </header>
 
@@ -253,8 +262,9 @@
         messages, calls, and every SevynOS service — with a single identity
         that&rsquo;s yours forever.</p>
       <div class="hero-actions">
-        <a class="btn" href="https://github.com/realkevonporter/sevyn-id">See the code on GitHub</a>
-        <span class="hero-note">Signup isn&rsquo;t open yet</span>
+        <a class="btn" href="https://id.sevynid.com/ui/v2/login/register">Create your Sevyn ID</a>
+        <a href="https://id.sevynid.com/ui/v2/login/login">Sign in</a>
+        <span class="hero-note">Signup is open</span>
       </div>
     </div>
 
@@ -365,19 +375,19 @@
 
     <section>
       <div class="section-label">Mail</div>
-      <h2>Handles now. Inbox later.</h2>
-      <p class="section-lede">@sevynid.com is your ID — not an inbox. Yet.</p>
+      <h2>Handles now. Inbox live.</h2>
+      <p class="section-lede">@sevynid.com is your ID — and now an inbox too.</p>
       <div class="mail-split">
         <div class="mail-now">
-          <h3>Today: your handle</h3>
+          <h3>Your handle</h3>
           <p>Your @sevynid.com handle is your identity — it&rsquo;s how people
             reach you, and it never changes. You sign in with your email.</p>
         </div>
-        <div class="mail-later">
-          <h3>Later: a real inbox</h3>
-          <p>Real email is planned as a flip-a-switch addition behind the
-            handles you already have — on a separate domain, so nothing
-            about your ID has to change.</p>
+        <div class="mail-now">
+          <h3>Your inbox is live</h3>
+          <p>Every Sevyn ID comes with a real inbox at your @sevynid.com
+            address. <a href="https://mail.sevynid.com/">Open your inbox</a> —
+            sign in once and you&rsquo;re in.</p>
         </div>
       </div>
     </section>
@@ -385,8 +395,8 @@
     <section>
       <div class="status-card">
         <h2>Right now</h2>
-        <p>Sevyn ID is in development. Signup isn&rsquo;t open yet — this page
-          will say when it is.</p>
+        <p>Signup is open. Create your Sevyn ID, and your @sevynid.com
+          inbox is ready at <a href="https://mail.sevynid.com/">mail.sevynid.com</a>.</p>
       </div>
     </section>
 
@@ -399,6 +409,8 @@
       <div class="wordmark">Sevyn <span>ID</span></div>
       <span>Part of SevynOS.</span>
       <nav>
+        <a href="https://mail.sevynid.com/">Mail</a>
+        <a href="https://id.sevynid.com/ui/v2/login/login">Sign in</a>
         <a href="https://github.com/realkevonporter/sevyn-id">GitHub</a>
         <a href="https://sevynos.org">SevynOS</a>
       </nav>
@@ -408,6 +420,13 @@
 </footer>
 
 <script>
+/* No session check on this page, by design: a static page cannot tell
+   whether the visitor is signed in to the identity provider — the
+   userinfo endpoint needs a bearer token, and the session API needs
+   credentials no public page has. Sign up / Sign in / Mail stay visible
+   for everyone; a real signed-in check needs a registered client for
+   this site first (silent sign-in probe), which is a follow-up, not
+   this change. */
 (function () {
   var root = document.documentElement;
   var btn = document.getElementById('theme-toggle');
