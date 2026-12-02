@@ -15,6 +15,7 @@
 	@www host www.sevynid.com
 	@id host id.sevynid.com
 	@auth host auth.sevynid.com
+	@mas host mas.sevynid.com
 	@matrix host matrix.sevynid.com
 	@mail host mail.sevynid.com
 
@@ -45,12 +46,24 @@
 		}
 	}
 
-	# Identity provider (Zitadel hosted login/registration + Console + OIDC).
-	# Routing mirrors Zitadel's official Traefik shape: /ui/v2/login/* goes to
-	# the Login UI container, /api/* is stripped to the API, everything else
-	# (OIDC endpoints, /ui/console) goes to the API. X-Forwarded-Proto is
-	# forced to https — the edge is https even though Caddy sees plain HTTP.
+	# Old IdP host (pre-swap, 2026-12-02): id.sevynid.com now redirects to
+	# the sign-in page on auth.sevynid.com, path-preserving, so old sign-in
+	# bookmarks land on the new login page. Zitadel itself lives on @auth.
 	handle @id {
+		redir https://auth.sevynid.com{http.request.uri} 302
+	}
+
+	# Identity provider (Zitadel hosted login/registration + Console + OIDC).
+	# Moved here from @id by the hostname swap (2026-12-02): auth.sevynid.com
+	# is now the authenticator. Routing mirrors Zitadel's official Traefik
+	# shape: /ui/v2/login/* goes to the Login UI container, /api/* is
+	# stripped to the API, everything else (OIDC endpoints, /ui/console)
+	# goes to the API. X-Forwarded-Proto is forced to https — the edge is
+	# https even though Caddy sees plain HTTP.
+	# NOTE: the /zitadel/* hooks handle is NOT in this file — it is a
+	# box-local addition on the live box; it moves to this @auth block
+	# when the box deploys the swap.
+	handle @auth {
 		handle /ui/v2/login/* {
 			reverse_proxy zitadel-login:3000
 		}
@@ -71,7 +84,10 @@
 	}
 
 	# Matrix Authentication Service (MSC3861 next-gen auth).
-	handle @auth {
+	# Moved here from @auth by the hostname swap (2026-12-02): MAS now
+	# lives on mas.sevynid.com. Element X discovers it via the SSO
+	# redirect; no user ever types this host.
+	handle @mas {
 		reverse_proxy mas:8080
 	}
 

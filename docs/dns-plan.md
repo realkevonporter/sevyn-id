@@ -32,8 +32,9 @@ move-to options, not the plan.
 |---|---|---|---|
 | `sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | Apex web presence + `/.well-known/matrix/*` delegation files. Via the Tunnel; the origin IP stays hidden. |
 | `www` CNAME | `<tunnel-id>.cfargotunnel.com` | Proxied | Redirect to apex. |
-| `id.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | OIDC IdP (login, signup, account pages). |
-| `auth.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | MAS (Matrix auth). |
+| `id.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | Redirect to the sign-in page on `auth.sevynid.com` (hostname swap, 2026-12-02 — was the OIDC IdP). |
+| `auth.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | OIDC IdP (login, signup, account pages). |
+| `mas.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | MAS (Matrix auth). |
 | `matrix.sevynid.com` CNAME | `<tunnel-id>.cfargotunnel.com` | **Proxied** | Synapse client API + federation, both on 443. Proxied works because federation is delegated to `:443` — never needs 8448 through the proxy. |
 | `turn.sevynid.com` A | `45.77.162.169` | **DNS-only** | coturn. Must be DNS-only: UDP can't be proxied, and TURN needs the real IP. This is the one place the box IP is publicly visible. |
 | `_matrix._tcp.sevynid.com` SRV | `10 0 443 matrix.sevynid.com.` | n/a | Belt-and-braces federation fallback if a remote server doesn't do `.well-known` (most do; SRV is the older mechanism). |

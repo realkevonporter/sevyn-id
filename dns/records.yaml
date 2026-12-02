@@ -12,11 +12,10 @@
 # Only TURN and the raw mail hosts (mx./imap.) are DNS-only (UDP / raw
 # TCP cannot be proxied or Tunnelled).
 #
-# OWED (not a record yet): DKIM TXT (<selector>._domainkey.sevynid.com).
-# Stalwart generates its DKIM key after it deploys (Piece A); the public
-# key is published here in a follow-up once the key exists. Until then
-# the domain has no DKIM record of its own (the resend._domainkey TXT
-# below belongs to the Resend outbox relay, not to Stalwart).
+# DKIM TXT: live since 2026-12-01 (Piece D) — selector `stalwart`,
+# Ed25519. The record below matches the live zone (verified 2026-12-02
+# via the Cloudflare API). The resend._domainkey TXT belongs to the
+# Resend outbox relay, not to Stalwart.
 
 domain: sevynid.com
 tunnel_id: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae
@@ -30,10 +29,14 @@ records:
   # Apex web presence + Matrix .well-known delegation. Via the Tunnel, proxied.
   - { type: CNAME, name: "@", value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "apex web + .well-known/matrix/* (via Tunnel)" }
   - { type: CNAME, name: www, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "redirect to apex (via Tunnel)" }
+  # Redirect to the sign-in page on auth.sevynid.com (hostname swap,
+  # 2026-12-02 — was the OIDC IdP). Via the Tunnel, proxied.
+  - { type: CNAME, name: id, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "redirect to auth. sign-in (via Tunnel)" }
   # OIDC IdP (Zitadel hosted login/registration). Via the Tunnel, proxied.
-  - { type: CNAME, name: id, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "IdP (via Tunnel)" }
-  # MAS (Matrix auth). Via the Tunnel, proxied. (Was missing from the first draft.)
-  - { type: CNAME, name: auth, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "MAS (via Tunnel)" }
+  - { type: CNAME, name: auth, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "IdP (via Tunnel)" }
+  # MAS (Matrix auth). Via the Tunnel, proxied. Added by the hostname swap
+  # (2026-12-02) — MAS moved here from auth.sevynid.com.
+  - { type: CNAME, name: mas, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "MAS (via Tunnel)" }
   # Matrix homeserver: client API + federation, both on 443. Via the Tunnel, proxied.
   - { type: CNAME, name: matrix, value: 511f7ded-b95b-4e49-bc2f-e766ba9f4bae.cfargotunnel.com, proxied: true, comment: "Synapse (via Tunnel)" }
   # TURN relay. DNS-only: UDP cannot be proxied or Tunnelled. This record is
@@ -78,11 +81,10 @@ records:
   - { type: CNAME, name: send, value: send.forge.rmta.net, proxied: false, comment: "Resend Return-Path subdomain (outbox relay)" }
   - { type: CNAME, name: rsend, value: rsend.forge.rmta.net, proxied: false, comment: "Resend (outbox relay)" }
   - { type: TXT, name: resend._domainkey, value: "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDM3q/wlod9mqHKJs0aOe6R2bKVdTLz9lWLCJlq1Bm2ltM5WsJwwD9j0RKuqsk9bAJLnGxaH9PrmFzGxDEI10otnYUwAzT3MBqXTIJ3JrBlHB+HrS5IqkuqxBuE9qbeyu0CBct6J41etBge/FSisoXBkniygbF+atzpTeO6m5CYnwIDAQAB", comment: "Resend DKIM public key (outbox relay)" }
+  # Stalwart DKIM (Piece D, live 2026-12-01) — selector `stalwart`, Ed25519.
+  - { type: TXT, name: stalwart._domainkey, value: "v=DKIM1; k=ed25519; p=TyxU0a+oLa84ZeWicpDuHQhN+j7JRnAX1dBQBO5unwg=", comment: "Stalwart DKIM public key" }
 
 # NOT in the record set yet — created by later steps, then added here:
-# - DKIM TXT (<selector>._domainkey.sevynid.com): Stalwart generates the
-#   key after it deploys (Piece A). Publish the public key here once it
-#   exists — OWED, see the header note.
 # - Org-domain verification TXT (Zitadel): the value is issued by Zitadel when
 #   the org domain is verified (runbook step 6). It makes the login name
 #   kevon@sevynid.com instead of kevon@<org>. Record it here once issued.

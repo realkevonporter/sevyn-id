@@ -23,12 +23,12 @@
 ```
                          ┌─────────────────────┐
   SevynOS setup ───────► │  Zitadel (IdP)      │  owns users, passwords,
-  "Sign in with         │  id.sevynid.com     │  handles, email verification
+  "Sign in with         │  auth.sevynid.com   │  handles, email verification
    SevynOS ID" (OIDC)   └──────┬──────────────┘
                                │ upstream OIDC
                          ┌──────▼──────────────┐
                          │  MAS                │  Matrix auth: sessions,
-                         │  auth.sevynid.com   │  registration policy, tokens
+                         │  mas.sevynid.com    │  registration policy, tokens
                          └──────┬──────────────┘
                                │ delegated auth
               ┌────────────────▼───────────────┐

@@ -35,12 +35,12 @@ registration stays closed until he opens it.
   SevynOS setup / any service ── "Sign in with SevynOS ID" (OIDC) ──►
                          ┌─────────────────────┐
                          │  Zitadel (IdP)      │  owns users, passwords,
-                         │  id.sevynid.com     │  handles, email verification
+                         │  auth.sevynid.com   │  handles, email verification
                          └──────┬──────────────┘
                                 │ upstream OIDC
                          ┌──────▼──────────────┐
                          │  MAS                │  Matrix auth: sessions,
-                         │  auth.sevynid.com   │  registration policy, tokens
+                         │  mas.sevynid.com    │  registration policy, tokens
                          └──────┬──────────────┘
                                 │ delegated auth (MSC3861)
               ┌─────────────────▼──────────────┐
