@@ -239,10 +239,14 @@ services:
   # against the homeserver federation API. See config/livekit/README.md.
   #
   # Ports: 7880 (HTTP/WebSocket) stays INTERNAL — Caddy reaches it on the
-  # sevynid network. 7881 (ICE over TCP) and UDP 50000-60000 (media) are
+  # sevynid network. 7881 (ICE over TCP) and UDP 40000-40999 (media) are
   # published on the host: media cannot go through the Cloudflare Tunnel
-  # (same reason as coturn). UFW already allows 49152:65535/udp, which covers
-  # the media range; 7881/tcp is opened at deploy.
+  # (same reason as coturn). The media range sits BELOW coturn's published
+  # 49152-65535/udp — Docker refuses overlapping host UDP port mappings, so
+  # the docs' 50000-60000 default fails to bind. The range is hardcoded:
+  # do NOT use ${VAR:-default} in a port range — this Compose version
+  # resolves the host port to 0 ('failed to bind host port 0'). Open
+  # 40000:40999/udp + 7881/tcp in UFW at deploy.
   # The secret lives in /opt/sevyn-id/.env as LIVEKIT_SECRET (600, generated
   # once, never committed); the real config/livekit/livekit.yaml is written
   # from livekit.yaml.example at deploy — the example is in git, the real
@@ -255,7 +259,7 @@ services:
       - ./config/livekit/livekit.yaml:/etc/livekit.yaml:ro
     ports:
       - "7881:7881/tcp"
-      - "${LIVEKIT_RTC_MIN_PORT:-50000}-${LIVEKIT_RTC_MAX_PORT:-60000}:${LIVEKIT_RTC_MIN_PORT:-50000}-${LIVEKIT_RTC_MAX_PORT:-60000}/udp"
+      - "40000-40999:40000-40999/udp"
     networks:
       - sevynid
 

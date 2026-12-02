@@ -9,7 +9,7 @@ without it calls fail with `MISSING_MATRIX_RTC_TRANSPORT`.
 - `docker-compose.yml`: `livekit` (SFU, `livekit/livekit-server:v1.13.10`) and
   `lk-jwt-service` (MatrixRTC Authorization Service,
   `ghcr.io/element-hq/lk-jwt-service:0.9.0`) on the `sevynid` network.
-  LiveKit publishes 7881/tcp (ICE over TCP) and UDP 50000-60000 (media) on the
+  LiveKit publishes 7881/tcp (ICE over TCP) and UDP 40000-40999 (media) on the
   host; 7880 and lk-jwt-service's 8080 stay internal (Caddy reaches them by
   container name). The LiveKit secret is a Compose secret fed from
   `LIVEKIT_SECRET` in `/opt/sevyn-id/.env`.
@@ -68,8 +68,11 @@ not use (direct mode: clients call lk-jwt-service themselves).
 4. DNS + tunnel: `matrix-rtc.sevynid.com` CNAME -> tunnel, tunnel ingress rule
    -> `http://caddy:8080` (system Cloudflare connector). Media ports bypass the
    tunnel (direct to the box, like coturn).
-5. Firewall: `ufw allow 7881/tcp`. UDP 50000-60000 is already covered by the
-   existing 49152:65535/udp rule.
+5. Firewall: `ufw allow 7881/tcp` and `ufw allow 40000:40999/udp`. The media
+   range sits below coturn's published 49152-65535/udp — Docker refuses
+   overlapping host UDP mappings, so the docs' 50000-60000 default fails to
+   bind; and never use `${VAR:-default}` in a port range (this Compose
+   version resolves the host port to 0).
 6. `docker compose config --quiet`, then
    `docker compose up -d livekit lk-jwt-service` and restart caddy + synapse.
 
