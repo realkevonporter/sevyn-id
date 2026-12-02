@@ -32,6 +32,21 @@ Caddy serves this directory as static files: `config/caddy/Caddyfile` has a
 two `.well-known` handles stay first, so Matrix federation delegation is
 untouched. The page goes live with the stack deploy.
 
+## Signup page (`signup/`)
+
+The handle picker: `https://sevynid.com/signup/` — pick a handle (shown
+as `<handle>@sevynid.com`), separate from your personal email, with
+real-time availability as you type, then a verification code to your
+email. One `index.html`, no build step, same pattern as this page;
+B&W neutral (`#FAFAFA` / ink `#14141A`, black button). It talks to the
+signup API (`signup-api/`, same origin at `/api/*`); the page never
+touches Zitadel directly. The landing page's "Right now" card links
+here. Stock Zitadel Login V2 cannot do this — its register form
+hardcodes username = email and has no availability check — which is
+why the picker exists. It is the first piece of the custom Sevyn ID
+web app (full rebuild deferred until the SevynOS desktop is almost
+complete).
+
 ## Preview locally
 
 ```sh

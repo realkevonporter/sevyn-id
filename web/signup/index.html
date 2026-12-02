@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your Sevyn ID — Sevyn ID</title>
+<style>
+  :root {
+    --bg: #FAFAFA;
+    --ink: #14141A;
+    --muted: #6B6B73;
+    --line: #E4E4E8;
+    --field: #FFFFFF;
+    --good: #1A7F37;
+    --bad: #C81E1E;
+    --focus: #14141A;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14141A;
+      --ink: #FAFAFA;
+      --muted: #A1A1AA;
+      --line: #2E2E36;
+      --field: #1D1D24;
+      --good: #4CC38A;
+      --bad: #F97066;
+      --focus: #FAFAFA;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--ink); }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 20px 64px; }
+  header { padding: 28px 0 8px; display: flex; align-items: baseline;
+    justify-content: space-between; }
+  .wordmark { font-size: 20px; font-weight: 700; letter-spacing: -0.02em;
+    text-decoration: none; }
+  .wordmark span { font-weight: 400; }
+  header nav a { font-size: 14px; color: var(--muted); text-decoration: none;
+    margin-left: 18px; }
+  header nav a:hover { color: var(--ink); }
+  h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em;
+    margin: 32px 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 28px; font-size: 17px; }
+  .card { background: var(--field); border: 1px solid var(--line);
+    border-radius: 12px; padding: 24px; }
+  .step { display: none; }
+  .step.active { display: block; }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 18px 0 6px; }
+  label:first-child { margin-top: 0; }
+  .hint { font-size: 13px; color: var(--muted); font-weight: 400; margin: 4px 0 0; }
+  input[type="text"], input[type="email"], input[type="password"] {
+    width: 100%; padding: 12px 14px; font: inherit; color: var(--ink);
+    background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+    outline: none;
+  }
+  input:focus { border-color: var(--focus); }
+  input[aria-invalid="true"] { border-color: var(--bad); }
+  .handle-row { display: flex; align-items: stretch; }
+  .handle-row input { border-radius: 8px 0 0 8px; border-right: none;
+    text-transform: lowercase; }
+  .handle-suffix { display: flex; align-items: center; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: 0 8px 8px 0;
+    background: var(--bg); color: var(--muted); white-space: nowrap; }
+  .status { font-size: 14px; margin: 8px 0 0; min-height: 21px; }
+  .status.ok { color: var(--good); }
+  .status.bad { color: var(--bad); }
+  .status.checking { color: var(--muted); }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; min-width: 0; }
+  button {
+    width: 100%; margin-top: 24px; padding: 13px; font: inherit; font-weight: 600;
+    color: #FAFAFA; background: #14141A; border: 1px solid #14141A;
+    border-radius: 8px; cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) {
+    button { background: #FAFAFA; color: #14141A; border-color: #FAFAFA; }
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .error { display: none; margin-top: 16px; padding: 12px 14px; font-size: 14px;
+    color: var(--bad); border: 1px solid var(--bad); border-radius: 8px; }
+  .error.show { display: block; }
+  .linklike { background: none; border: none; padding: 0; margin: 16px 0 0;
+    width: auto; color: var(--ink); font-weight: 600; text-decoration: underline;
+    cursor: pointer; }
+  .code-input { letter-spacing: 0.35em; font-size: 20px; text-align: center; }
+  .done-handle { font-size: 24px; font-weight: 700; letter-spacing: -0.02em;
+    margin: 8px 0 4px; }
+  .done-handle span { color: var(--muted); font-weight: 400; }
+  .fineprint { font-size: 13px; color: var(--muted); margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="wordmark" href="https://sevynid.com/">Sevyn <span>ID</span></a>
+    <nav>
+      <a href="https://sevynid.com/">About</a>
+      <a href="https://auth.sevynid.com/ui/v2/login/login">Sign in</a>
+    </nav>
+  </header>
+
+  <!-- Step 1: pick a handle -->
+  <section class="step active" id="step-pick">
+    <h1>Create your Sevyn ID</h1>
+    <p class="lede">Pick a handle. It&rsquo;s yours forever — it never changes.</p>
+    <div class="card">
+      <form id="pick-form" novalidate>
+        <label for="handle">Your handle</label>
+        <div class="handle-row">
+          <input id="handle" type="text" autocomplete="off" autocapitalize="off"
+            spellcheck="false" placeholder="you" maxlength="64" aria-describedby="handle-status">
+          <span class="handle-suffix">@sevynid.com</span>
+        </div>
+        <p class="status" id="handle-status" aria-live="polite"></p>
+
+        <div class="row">
+          <div>
+            <label for="first">First name</label>
+            <input id="first" type="text" autocomplete="given-name">
+          </div>
+          <div>
+            <label for="last">Last name</label>
+            <input id="last" type="text" autocomplete="family-name">
+          </div>
+        </div>
+
+        <label for="email">Your personal email</label>
+        <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+        <p class="hint">Use an email you can already open. Your verification code
+          goes there. Your @sevynid.com inbox is created after you verify, so it
+          can&rsquo;t receive the code.</p>
+
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="new-password">
+        <p class="hint">At least 8 characters, with upper and lowercase letters,
+          a number, and a symbol.</p>
+
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" autocomplete="new-password">
+
+        <p class="error" id="pick-error" role="alert"></p>
+        <button type="submit" id="pick-submit" disabled>Create your Sevyn ID</button>
+      </form>
+      <p class="fineprint">Your handle is public — it&rsquo;s the name people see.
+        Your email stays private. One account for everything in SevynOS.</p>
+    </div>
+  </section>
+
+  <!-- Step 2: verify the code -->
+  <section class="step" id="step-verify">
+    <h1>Check your email</h1>
+    <p class="lede" id="verify-lede">We sent a 6-character code to your email.
+      Enter it to verify your address.</p>
+    <div class="card">
+      <form id="verify-form" novalidate>
+        <label for="code">Verification code</label>
+        <input id="code" class="code-input" type="text" autocomplete="one-time-code"
+          maxlength="6" placeholder="••••••">
+        <p class="error" id="verify-error" role="alert"></p>
+        <button type="submit" id="verify-submit">Verify my email</button>
+      </form>
+      <button class="linklike" id="resend" type="button">Send the code again</button>
+      <p class="fineprint" id="resend-note"></p>
+    </div>
+  </section>
+
+  <!-- Step 3: done -->
+  <section class="step" id="step-done">
+    <h1>Your Sevyn ID is ready</h1>
+    <p class="lede">Your email is verified, and your inbox is on its way.</p>
+    <div class="card">
+      <p class="done-handle"><span>@</span><span id="done-handle"></span><span>:sevynid.com</span></p>
+      <p>Your @sevynid.com inbox is ready at
+        <a href="https://mail.sevynid.com/">mail.sevynid.com</a>.
+        Sign in with your personal email and the password you just chose.</p>
+      <button type="button" id="done-signin">Sign in</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var handleEl = $("handle"), statusEl = $("handle-status"),
+      firstEl = $("first"), lastEl = $("last"), emailEl = $("email"),
+      pwEl = $("password"), confirmEl = $("confirm"),
+      submitEl = $("pick-submit"), pickError = $("pick-error"),
+      codeEl = $("code"), verifyError = $("verify-error"),
+      resendBtn = $("resend"), resendNote = $("resend-note");
+
+  var handleState = "empty"; // empty|checking|ok|bad
+  var userId = null, emailForVerify = "";
+  var checkTimer = null, checkSeq = 0;
+
+  function showStep(id) {
+    ["step-pick", "step-verify", "step-done"].forEach(function (s) {
+      $(s).classList.toggle("active", s === id);
+    });
+    window.scrollTo(0, 0);
+  }
+  function setStatus(kind, text) {
+    statusEl.className = "status" + (kind ? " " + kind : "");
+    statusEl.textContent = text;
+  }
+  function showError(el, msg) {
+    if (msg) { el.textContent = msg; el.classList.add("show"); }
+    else { el.textContent = ""; el.classList.remove("show"); }
+  }
+  function passwordOk(pw) {
+    return pw.length >= 8 && /[a-z]/.test(pw) && /[A-Z]/.test(pw)
+      && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+  }
+  function formValid() {
+    if (handleState !== "ok") return false;
+    if (!firstEl.value.trim() || !lastEl.value.trim()) return false;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailEl.value.trim())) return false;
+    if (!passwordOk(pwEl.value)) return false;
+    if (pwEl.value !== confirmEl.value) return false;
+    return true;
+  }
+  function refreshSubmit() { submitEl.disabled = !formValid(); }
+
+  function checkHandle() {
+    var raw = handleEl.value.trim().toLowerCase();
+    if (handleEl.value !== raw) handleEl.value = raw;
+    var handle = raw;
+    if (!handle) {
+      handleState = "empty"; setStatus("", ""); refreshSubmit(); return;
+    }
+    handleState = "checking";
+    setStatus("checking", "Checking…");
+    refreshSubmit();
+    var seq = ++checkSeq;
+    fetch("/api/availability?handle=" + encodeURIComponent(handle))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (seq !== checkSeq) return; // a newer keystroke superseded this
+        if (data.available) {
+          handleState = "ok";
+          setStatus("ok", "✓ " + handle + "@sevynid.com is available");
+          handleEl.setAttribute("aria-invalid", "false");
+        } else {
+          handleState = "bad";
+          setStatus("bad", data.message || "That handle isn't available.");
+          handleEl.setAttribute("aria-invalid", "true");
+        }
+        refreshSubmit();
+      })
+      .catch(function () {
+        if (seq !== checkSeq) return;
+        handleState = "bad";
+        setStatus("bad", "Couldn't check that handle — try again in a moment.");
+        refreshSubmit();
+      });
+  }
+  handleEl.addEventListener("input", function () {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(checkHandle, 400);
+  });
+  [firstEl, lastEl, emailEl, pwEl, confirmEl].forEach(function (el) {
+    el.addEventListener("input", function () { showError(pickError, ""); refreshSubmit(); });
+  });
+
+  $("pick-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!formValid()) return;
+    var email = emailEl.value.trim().toLowerCase();
+    if (email === "" || email.endsWith("@sevynid.com")) {
+      showError(pickError, "Use an email you can already open — your verification code goes there, and a Sevyn inbox can't receive mail until your email is verified.");
+      return;
+    }
+    submitEl.disabled = true;
+    submitEl.textContent = "Creating your ID…";
+    showError(pickError, "");
+    fetch("/api/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        handle: handleEl.value.trim().toLowerCase(),
+        firstName: firstEl.value.trim(),
+        lastName: lastEl.value.trim(),
+        email: email,
+        password: pwEl.value
+      })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          showError(pickError, res.d.error || "Could not create your Sevyn ID — please try again.");
+          if (res.d.reason === "taken" || res.d.reason === "reserved") {
+            handleState = "bad";
+            setStatus("bad", res.d.error || "");
+          }
+          submitEl.disabled = false;
+          submitEl.textContent = "Create your Sevyn ID";
+          return;
+        }
+        userId = res.d.userId;
+        emailForVerify = email;
+        $("verify-lede").textContent = "We sent a 6-character code to " + email + ". Enter it to verify your address.";
+        if (res.d.codeSent === false) {
+          $("verify-lede").textContent += " (The first send didn't go through — use the resend link below if nothing arrives.)";
+        }
+        showStep("step-verify");
+        codeEl.focus();
+      })
+      .catch(function () {
+        showError(pickError, "Couldn't reach the server — check your connection and try again.");
+        submitEl.disabled = false;
+        submitEl.textContent = "Create your Sevyn ID";
+      });
+  });
+
+  $("verify-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var code = codeEl.value.trim();
+    if (!/^[A-Za-z0-9]{6}$/.test(code)) {
+      showError(verifyError, "Enter the 6-character code from your email.");
+      return;
+    }
+    var btn = $("verify-submit");
+    btn.disabled = true;
+    btn.textContent = "Verifying…";
+    showError(verifyError, "");
+    fetch("/api/signup/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: userId, code: code })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          showError(verifyError, res.d.error || "That code didn't match. Check the code in your email and try again.");
+          btn.disabled = false;
+          btn.textContent = "Verify my email";
+          return;
+        }
+        $("done-handle").textContent = handleEl.value.trim().toLowerCase();
+        showStep("step-done");
+      })
+      .catch(function () {
+        showError(verifyError, "Couldn't reach the server — check your connection and try again.");
+        btn.disabled = false;
+        btn.textContent = "Verify my email";
+      });
+  });
+
+  resendBtn.addEventListener("click", function () {
+    resendNote.textContent = "Sending…";
+    fetch("/api/signup/resend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: userId })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        resendNote.textContent = res.ok
+          ? "A new code is on its way to " + emailForVerify + "."
+          : (res.d.error || "Couldn't send the code — try again in a moment.");
+      })
+      .catch(function () {
+        resendNote.textContent = "Couldn't send the code — try again in a moment.";
+      });
+  });
+
+  $("done-signin").addEventListener("click", function () {
+    window.location.href = "https://auth.sevynid.com/ui/v2/login/login";
+  });
+})();
+</script>
+</body>
+</html>

@@ -37,6 +37,14 @@
 			header Content-Type application/json
 			respond `{"m.homeserver": {"base_url": "https://matrix.sevynid.com"}}` 200
 		}
+		# Signup API (handle picker + account creation): the signup page
+		# (web/signup/) talks to this same-origin backend. The backend
+		# holds the Zitadel PAT server-side; the browser never sees it.
+		# This handle sits before the file_server catch-all below so
+		# /api/* never resolves as a static file.
+		handle /api/* {
+			reverse_proxy signup-api:8080
+		}
 		# Apex web presence: the Sevyn ID landing page (web/), static files.
 		# The two .well-known handles above stay first, so Matrix
 		# federation delegation is untouched.
