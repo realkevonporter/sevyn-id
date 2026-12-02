@@ -232,6 +232,47 @@ services:
     networks:
       - sevynid
 
+  # MatrixRTC calls backend (Element Call): LiveKit SFU + lk-jwt-service.
+  # Element X needs this — TURN alone cannot start an Element Call
+  # (MISSING_MATRIX_RTC_TRANSPORT). LiveKit carries the media; lk-jwt-service
+  # mints the LiveKit tokens after checking the caller's Matrix OpenID token
+  # against the homeserver federation API. See config/livekit/README.md.
+  #
+  # Ports: 7880 (HTTP/WebSocket) stays INTERNAL — Caddy reaches it on the
+  # sevynid network. 7881 (ICE over TCP) and UDP 50000-60000 (media) are
+  # published on the host: media cannot go through the Cloudflare Tunnel
+  # (same reason as coturn). UFW already allows 49152:65535/udp, which covers
+  # the media range; 7881/tcp is opened at deploy.
+  # The secret lives in /opt/sevyn-id/.env as LIVEKIT_SECRET (600, generated
+  # once, never committed); the real config/livekit/livekit.yaml is written
+  # from livekit.yaml.example at deploy — the example is in git, the real
+  # file is not (it holds the secret).
+  livekit:
+    image: ${LIVEKIT_IMAGE:-livekit/livekit-server:v1.13.10}
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./config/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7881:7881/tcp"
+      - "${LIVEKIT_RTC_MIN_PORT:-50000}-${LIVEKIT_RTC_MAX_PORT:-60000}:${LIVEKIT_RTC_MIN_PORT:-50000}-${LIVEKIT_RTC_MAX_PORT:-60000}/udp"
+    networks:
+      - sevynid
+
+  lk-jwt-service:
+    image: ${LK_JWT_IMAGE:-ghcr.io/element-hq/lk-jwt-service:0.9.0}
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: wss://matrix-rtc.sevynid.com/livekit/sfu
+      LIVEKIT_KEY: lk-matrixrtc
+      LIVEKIT_SECRET_FROM_FILE: /run/secrets/livekit_secret
+      LIVEKIT_FULL_ACCESS_HOMESERVERS: sevynid.com
+      LIVEKIT_JWT_BIND: ":8080"
+    secrets:
+      - livekit_secret
+    networks:
+      - sevynid
+
   # Mail server (Stalwart 1.2.2, Rust, AGPL-3.0). One container: SMTP +
   # IMAP/JMAP + spam filtering + admin UI. Mail v1, Piece A: the service
   # boots and the admin UI answers — nothing more yet (no accounts, no
@@ -388,3 +429,12 @@ secrets:
   # work/piece-e/NOTES.md.
   bulwark-session-secret:
     environment: BULWARK_SESSION_SECRET
+
+  # LiveKit API secret. Same pattern as bulwark-session-secret: value from
+  # LIVEKIT_SECRET in /opt/sevyn-id/.env (600, `openssl rand -hex 32`,
+  # generated once, never committed). Compose materialises it at
+  # /run/secrets/livekit_secret, where lk-jwt-service reads it via
+  # LIVEKIT_SECRET_FROM_FILE. LiveKit itself reads the same value from its
+  # config file (see config/livekit/README.md).
+  livekit_secret:
+    environment: LIVEKIT_SECRET

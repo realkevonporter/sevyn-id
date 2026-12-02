@@ -17,6 +17,7 @@
 	@auth host auth.sevynid.com
 	@mas host mas.sevynid.com
 	@matrix host matrix.sevynid.com
+	@rtc host matrix-rtc.sevynid.com
 	@mail host mail.sevynid.com
 
 	# www redirects to the apex.
@@ -35,7 +36,10 @@
 		handle /.well-known/matrix/client {
 			header Access-Control-Allow-Origin *
 			header Content-Type application/json
-			respond `{"m.homeserver": {"base_url": "https://matrix.sevynid.com"}}` 200
+			# rtc_foci is the legacy discovery key for the MatrixRTC backend.
+			# Element Call 0.24+ reads the Synapse transports endpoint instead,
+			# but older clients still need this; publishing both does no harm.
+			respond `{"m.homeserver": {"base_url": "https://matrix.sevynid.com"}, "org.matrix.msc4143.rtc_foci": [{"type": "livekit", "livekit_service_url": "https://matrix-rtc.sevynid.com/livekit/jwt"}]}` 200
 		}
 		# Login API (custom login page): the login page (web/login/)
 		# talks to this same-origin backend, which holds the Zitadel
@@ -109,6 +113,20 @@
 	# Matrix homeserver: client API + federation, both on 443 (at the edge).
 	handle @matrix {
 		reverse_proxy synapse:8008
+	}
+
+	# MatrixRTC calls backend (Element Call): one host, split by path.
+	# /livekit/jwt/* -> lk-jwt-service (token minting), /livekit/sfu/* ->
+	# LiveKit (WebSocket signalling + media). Route the whole /livekit/jwt/
+	# prefix: Element Call 0.28 also calls /get_token, not just /sfu/get.
+	# handle_path strips the prefix; WebSockets work without extra settings.
+	handle @rtc {
+		handle_path /livekit/jwt/* {
+			reverse_proxy lk-jwt-service:8080
+		}
+		handle_path /livekit/sfu/* {
+			reverse_proxy livekit:7880
+		}
 	}
 
 	# Webmail (Bulwark, Piece E). The browser talks JMAP directly to
