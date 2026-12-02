@@ -101,7 +101,7 @@
     <a class="wordmark" href="https://sevynid.com/">Sevyn <span>ID</span></a>
     <nav>
       <a href="https://sevynid.com/">About</a>
-      <a href="https://auth.sevynid.com/ui/v2/login/login">Sign in</a>
+      <a id="signin-link" href="https://auth.sevynid.com/ui/v2/login/login">Sign in</a>
     </nav>
   </header>
 
@@ -188,6 +188,23 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
+  // An OIDC auth request carried in from the custom login page
+  // (/login/?authRequest=...): the done step hands back to the custom
+  // login with the same id so the flow continues there. The id is
+  // opaque — the picker never validates it or sends it to Zitadel.
+  var authRequest = "";
+  var arMatch = window.location.search.match(/[?&]authRequest=([^&]+)/);
+  if (arMatch) {
+    try { authRequest = decodeURIComponent(arMatch[1]); }
+    catch (e) { authRequest = arMatch[1]; }
+  }
+  function signinHref() {
+    return authRequest
+      ? "/login/?authRequest=" + encodeURIComponent(authRequest)
+      : "https://auth.sevynid.com/ui/v2/login/login";
+  }
+  var signinLink = $("signin-link");
+  if (signinLink) signinLink.href = signinHref();
   var handleEl = $("handle"), statusEl = $("handle-status"),
       firstEl = $("first"), lastEl = $("last"), emailEl = $("email"),
       pwEl = $("password"), confirmEl = $("confirm"),
@@ -371,7 +388,7 @@
   });
 
   $("done-signin").addEventListener("click", function () {
-    window.location.href = "https://auth.sevynid.com/ui/v2/login/login";
+    window.location.href = signinHref();
   });
 })();
 </script>

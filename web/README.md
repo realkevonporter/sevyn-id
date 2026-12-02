@@ -16,6 +16,32 @@ inline CSS and a small theme script.
   as something to type.
 - **Product-only:** the page names no backend components.
 
+## Login page (`login/`)
+
+The custom login: `https://sevynid.com/login/` — handle or email +
+password, one black button, same B&W neutral as the picker. It talks
+to the login API (`login-api/`, same origin at `/api/login/*`); the
+page never touches Zitadel directly.
+
+- **Direct visit** (no auth request): signs in, sets the HttpOnly
+  session cookie, shows "You're signed in" with a link to Mail.
+- **With `?authRequest=V2_…`** (an OIDC flow, e.g. SevynOS
+  onboarding): validates the request on load, shows which app is
+  asking ("Sign in to SevynOS"), and after the password check
+  redirects the browser to Zitadel's callback URL — for SevynOS the
+  loopback URL the shell watches for. A missing or expired request
+  shows a clear error instead of stock Login V2's bare 400.
+- **Register link** points at the picker with the request carried
+  along (`/signup/?authRequest=…`); the picker hands back to
+  `/login/?authRequest=…` after signup. A wrong password and an
+  unknown handle show the same generic error.
+- Passkeys, MFA, and password reset are later slices — the page does
+  not fake them.
+
+Design + rollout (staged cutover per application, stock login stays
+live until the custom one is proven against the SevynOS flow):
+`~/workspace/sevyn-id-mail/work/sevyn-id-webapp/DESIGN.md`.
+
 ## Theme
 
 Light is the default. The page follows the visitor's system preference
