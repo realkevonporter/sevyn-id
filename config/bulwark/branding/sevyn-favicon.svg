@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sevyn Mail — favicon / PWA icon source.
+     Violet rounded square (#5B5BD6) with a white "S". SVG is the
+     recommended source: Bulwark generates the 192/512 PNG + maskable
+     variants from it (PWA_ICON_URL falls back to FAVICON_URL). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Sevyn Mail">
+  <title>Sevyn Mail</title>
+  <rect width="64" height="64" rx="14" fill="#5B5BD6"/>
+  <text x="32" y="45" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="700" fill="#FFFFFF">S</text>
+</svg>

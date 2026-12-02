@@ -16,6 +16,7 @@
 	@id host id.sevynid.com
 	@auth host auth.sevynid.com
 	@matrix host matrix.sevynid.com
+	@mail host mail.sevynid.com
 
 	# www redirects to the apex.
 	handle @www {
@@ -77,6 +78,37 @@
 	# Matrix homeserver: client API + federation, both on 443 (at the edge).
 	handle @matrix {
 		reverse_proxy synapse:8008
+	}
+
+	# Webmail (Bulwark, Piece E). The browser talks JMAP directly to
+	# Stalwart, so JMAP must be reachable on this same origin: /jmap/*
+	# (and the bare /jmap path) plus /.well-known/jmap (JMAP session
+	# discovery) proxy to stalwart:8080 — plain HTTP on the internal
+	# network; Stalwart's self-signed :443 is never used. Everything else
+	# goes to Bulwark. Same origin, so no CORS is needed. X-Forwarded-Proto
+	# is forced to https (as in @id): the edge is https even though Caddy
+	# sees plain HTTP from the Tunnel.
+	handle @mail {
+		handle /jmap/* {
+			reverse_proxy stalwart:8080 {
+				header_up X-Forwarded-Proto https
+			}
+		}
+		handle /jmap {
+			reverse_proxy stalwart:8080 {
+				header_up X-Forwarded-Proto https
+			}
+		}
+		handle /.well-known/jmap {
+			reverse_proxy stalwart:8080 {
+				header_up X-Forwarded-Proto https
+			}
+		}
+		handle {
+			reverse_proxy bulwark:3000 {
+				header_up X-Forwarded-Proto https
+			}
+		}
 	}
 
 	handle {

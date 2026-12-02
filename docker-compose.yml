@@ -25,6 +25,8 @@
 #   Stalwart v1.2.2 (verified 2026-12-01 via the Docker Hub API;
 #   stalwartlabs/stalwart — the old stalwartlabs/mail-server image is
 #   archived, last tag v0.11.8)
+#   Bulwark webmail 1.22.1 (verified 2026-12-02 via bulwarkmail.org
+#   releases; ghcr.io/bulwarkmail/webmail — pinned exact, Piece E)
 
 name: sevyn-id
 
@@ -274,6 +276,85 @@ services:
     networks:
       - sevynid
 
+  # Webmail (Bulwark full edition 1.22.1, Node.js JMAP client for Stalwart).
+  # Piece E. Env-only config: setting JMAP_SERVER_URL skips the setup
+  # wizard entirely, so there is no click-ops config drift; the admin
+  # console is used only for the theme install + admin password (see
+  # config/bulwark/README.md).
+  #
+  # Auth: SSO only (OAUTH_ONLY=true, server-enforced since 1.22.1) via the
+  # Zitadel Bulwark client (public PKCE, no secret; JWT access tokens;
+  # client id 402133412275552259). OAUTH_ISSUER_URL is
+  # https://id.sevynid.com — NOT auth.sevynid.com (that host is MAS's own
+  # issuer; the DESIGN.md value was proven wrong live, see box/NOTES.md §0).
+  # OAUTH_END_SESSION=false: signing out of mail must not kill the
+  # sevynid.com session — trade-off: "Sign in with SSO" then silently signs
+  # the same person straight back in while the Zitadel session lives.
+  #
+  # JMAP reachability (the DESIGN.md §3.6 open item, settled against the
+  # Bulwark docs 2026-12-02): the BROWSER talks JMAP directly to Stalwart
+  # (Bulwark Architecture doc: "the browser talks JMAP directly to
+  # Stalwart... It does not proxy normal mail traffic"), so JMAP_SERVER_URL
+  # must be browser-reachable — http://stalwart:8080 is NOT. The public
+  # URL is therefore this same origin, https://mail.sevynid.com, and Caddy
+  # proxies /jmap/* + /.well-known/jmap to stalwart:8080 on the same host
+  # (same origin => no CORS needed). Bulwark's own server-side requests
+  # (sign-in checks) are rewritten to JMAP_INTERNAL_SERVER_URL
+  # (http://stalwart:8080, plain HTTP on the Docker network), so Stalwart's
+  # self-signed :443 is never used by either side. Fallback if the
+  # same-origin proxy path fails at deploy: JMAP_SERVER_URL
+  # https://stalwart:443 + NODE_EXTRA_CA_CERTS pointing at Stalwart's
+  # cert/CA — see work/piece-e/NOTES.md.
+  #
+  # Session secret: SESSION_SECRET_FILE reads /run/secrets/bulwark-session-secret,
+  # materialised by Compose from BULWARK_SESSION_SECRET in /opt/sevyn-id/.env
+  # (generated once with `openssl rand -base64 32`, never committed). Without
+  # a persistent secret every restart signs everyone out.
+  # Admin password: NOT set here — first boot uses the setup token from
+  # `docker compose logs bulwark` to claim the admin console (see README).
+  # No published ports — Caddy reverse-proxies mail.sevynid.com to :3000.
+  bulwark:
+    image: ghcr.io/bulwarkmail/webmail:1.22.1
+    restart: unless-stopped
+    environment:
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      APP_NAME: "Sevyn Mail"
+      JMAP_SERVER_URL: "https://mail.sevynid.com"
+      JMAP_INTERNAL_SERVER_URL: "http://stalwart:8080"
+      OAUTH_ENABLED: "true"
+      OAUTH_ONLY: "true"
+      OAUTH_CLIENT_ID: "402133412275552259"
+      OAUTH_ISSUER_URL: "https://id.sevynid.com"
+      OAUTH_SCOPES: "openid profile email offline_access"
+      OAUTH_POST_LOGOUT_REDIRECT_URI: "https://mail.sevynid.com/login"
+      OAUTH_END_SESSION: "false"
+      SESSION_SECRET_FILE: "/run/secrets/bulwark-session-secret"
+      SETTINGS_SYNC_ENABLED: "true"
+      LOGIN_COMPANY_NAME: "Sevyn ID"
+      LOGIN_WEBSITE_URL: "https://sevynid.com"
+      LOGIN_PRIVACY_POLICY_URL: "https://sevynid.com/privacy"
+      FAVICON_URL: "/branding/sevyn-favicon.svg"
+      APP_LOGO_LIGHT_URL: "/branding/sevyn-wordmark-light.svg"
+      APP_LOGO_DARK_URL: "/branding/sevyn-wordmark-dark.svg"
+      LOGIN_LOGO_LIGHT_URL: "/branding/sevyn-wordmark-light.svg"
+      LOGIN_LOGO_DARK_URL: "/branding/sevyn-wordmark-dark.svg"
+      LOGIN_LOGO_MAX_WIDTH: "230px"
+      PWA_THEME_COLOR: "#06080F"
+      PWA_BACKGROUND_COLOR: "#06080F"
+      BULWARK_TELEMETRY: "off"
+      NO_THIRD_PARTY_TRAFFIC: "true"
+    secrets:
+      - bulwark-session-secret
+    volumes:
+      - bulwark-data:/app/data
+      - ./config/bulwark/branding:/app/public/branding:ro
+    depends_on:
+      stalwart:
+        condition: service_started
+    networks:
+      - sevynid
+
 networks:
   sevynid:
     name: sevyn-id
@@ -293,3 +374,15 @@ volumes:
     name: sevyn-id-stalwart-etc
   sevyn-id-maildata:
     name: sevyn-id-maildata
+  bulwark-data:
+    name: sevyn-id-bulwark-data
+
+secrets:
+  # Bulwark session secret. Value comes from BULWARK_SESSION_SECRET in
+  # /opt/sevyn-id/.env (600, generated once, never committed); Compose
+  # materialises it at /run/secrets/bulwark-session-secret. If the box's
+  # Compose rejects the `environment:` source, switch to
+  # `file: ./.secrets/bulwark-session-secret` (same value, 600) — see
+  # work/piece-e/NOTES.md.
+  bulwark-session-secret:
+    environment: BULWARK_SESSION_SECRET

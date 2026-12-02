@@ -1,0 +1,58 @@
+{
+  "apiVersion": 2,
+  "author": "SevynOS",
+  "density": "normal",
+  "derive": true,
+  "description": "Sevyn Mail theme \u2014 Sevyn ID landing-page tokens (violet accent, neutral chrome, system type), light + dark.",
+  "id": "sevyn",
+  "minAppVersion": "1.22.1",
+  "name": "Sevyn",
+  "radii": {
+    "lg": "16px",
+    "md": "10px",
+    "sm": "6px"
+  },
+  "tokens": {
+    "dark": {
+      "accent": "#1e3a8a",
+      "accent-foreground": "#dbeafe",
+      "background": "#06080F",
+      "border": "rgba(128, 128, 128, 0.3)",
+      "foreground": "#fafafa",
+      "input": "#262626",
+      "muted": "#262626",
+      "muted-foreground": "#adadad",
+      "primary": "#8B8BFF",
+      "primary-foreground": "#171717",
+      "ring": "#d4d4d4",
+      "secondary": "#262626",
+      "secondary-foreground": "#fafafa"
+    },
+    "light": {
+      "accent": "#dbeafe",
+      "accent-foreground": "#1e40af",
+      "background": "#F2F2F7",
+      "border": "#e2e8f0",
+      "foreground": "#0f172a",
+      "input": "#e2e8f0",
+      "muted": "#f1f5f9",
+      "muted-foreground": "#59687c",
+      "primary": "#5B5BD6",
+      "primary-foreground": "#ffffff",
+      "ring": "#2563eb",
+      "secondary": "#f8fafc",
+      "secondary-foreground": "#0f172a"
+    }
+  },
+  "type": "theme",
+  "typography": {
+    "baseSize": "14px",
+    "mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    "sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+  },
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "version": "1.0.0"
+}
