@@ -37,6 +37,13 @@
 			header Content-Type application/json
 			respond `{"m.homeserver": {"base_url": "https://matrix.sevynid.com"}}` 200
 		}
+		# Login API (custom login page): the login page (web/login/)
+		# talks to this same-origin backend, which holds the Zitadel
+		# PAT server-side. This handle sits before /api/* so login
+		# calls never reach signup-api.
+		handle /api/login/* {
+			reverse_proxy login-api:8080
+		}
 		# Signup API (handle picker + account creation): the signup page
 		# (web/signup/) talks to this same-origin backend. The backend
 		# holds the Zitadel PAT server-side; the browser never sees it.

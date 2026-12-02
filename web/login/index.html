@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Sevyn ID</title>
+<style>
+  :root {
+    --bg: #FAFAFA;
+    --ink: #14141A;
+    --muted: #6B6B73;
+    --line: #E4E4E8;
+    --field: #FFFFFF;
+    --good: #1A7F37;
+    --bad: #C81E1E;
+    --focus: #14141A;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14141A;
+      --ink: #FAFAFA;
+      --muted: #A1A1AA;
+      --line: #2E2E36;
+      --field: #1D1D24;
+      --good: #4CC38A;
+      --bad: #F97066;
+      --focus: #FAFAFA;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--ink); }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 20px 64px; }
+  header { padding: 28px 0 8px; display: flex; align-items: baseline;
+    justify-content: space-between; }
+  .wordmark { font-size: 20px; font-weight: 700; letter-spacing: -0.02em;
+    text-decoration: none; }
+  .wordmark span { font-weight: 400; }
+  header nav a { font-size: 14px; color: var(--muted); text-decoration: none;
+    margin-left: 18px; }
+  header nav a:hover { color: var(--ink); }
+  h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em;
+    margin: 32px 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 28px; font-size: 17px; }
+  .card { background: var(--field); border: 1px solid var(--line);
+    border-radius: 12px; padding: 24px; }
+  .state { display: none; }
+  .state.active { display: block; }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 18px 0 6px; }
+  label:first-child { margin-top: 0; }
+  .hint { font-size: 13px; color: var(--muted); font-weight: 400; margin: 4px 0 0; }
+  input[type="text"], input[type="password"] {
+    width: 100%; padding: 12px 14px; font: inherit; color: var(--ink);
+    background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+    outline: none;
+  }
+  input:focus { border-color: var(--focus); }
+  input[aria-invalid="true"] { border-color: var(--bad); }
+  button {
+    width: 100%; margin-top: 24px; padding: 13px; font: inherit; font-weight: 600;
+    color: #FAFAFA; background: #14141A; border: 1px solid #14141A;
+    border-radius: 8px; cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) {
+    button { background: #FAFAFA; color: #14141A; border-color: #FAFAFA; }
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.secondary { background: transparent; color: var(--ink);
+    border-color: var(--line); }
+  @media (prefers-color-scheme: dark) {
+    button.secondary { background: transparent; color: var(--ink);
+      border-color: var(--line); }
+  }
+  .error { display: none; margin-top: 16px; padding: 12px 14px; font-size: 14px;
+    color: var(--bad); border: 1px solid var(--bad); border-radius: 8px; }
+  .error.show { display: block; }
+  .fineprint { font-size: 13px; color: var(--muted); margin-top: 20px; }
+  .signed-name { font-size: 24px; font-weight: 700; letter-spacing: -0.02em;
+    margin: 8px 0 4px; }
+  .working { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="wordmark" href="https://sevynid.com/">Sevyn <span>ID</span></a>
+    <nav>
+      <a href="https://sevynid.com/">About</a>
+      <a id="register-link" href="/signup/">Create your Sevyn ID</a>
+    </nav>
+  </header>
+
+  <!-- Checking the sign-in request (only when one is in play) -->
+  <section class="state" id="state-loading">
+    <h1>Sign in</h1>
+    <p class="lede working">Checking your sign-in request…</p>
+  </section>
+
+  <!-- Expired / invalid sign-in request -->
+  <section class="state" id="state-expired">
+    <h1>This sign-in request has expired</h1>
+    <p class="lede">The request is no longer valid — it may have timed out, or
+      already been used. Start sign-in again from the app that sent you here.</p>
+    <div class="card">
+      <p style="margin: 0;">If you came from SevynOS setup, go back to setup and
+        try again — it will start a fresh sign-in request.</p>
+      <button type="button" id="expired-register">Create your Sevyn ID</button>
+    </div>
+  </section>
+
+  <!-- The form -->
+  <section class="state" id="state-form">
+    <h1 id="form-title">Sign in to your Sevyn ID</h1>
+    <p class="lede" id="form-lede">One account for everything in SevynOS.</p>
+    <div class="card">
+      <form id="login-form" novalidate>
+        <label for="login-name">Handle or email</label>
+        <input id="login-name" type="text" autocomplete="username"
+          autocapitalize="off" spellcheck="false"
+          placeholder="you or you@example.com">
+        <p class="hint">Your @sevynid.com handle, or the email you signed up with.</p>
+
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password">
+
+        <p class="error" id="login-error" role="alert"></p>
+        <button type="submit" id="login-submit">Sign in</button>
+      </form>
+      <p class="fineprint">New to Sevyn ID?
+        <a id="register-link-body" href="/signup/">Create your Sevyn ID</a>.
+        Passkeys and password reset arrive with the account pages.</p>
+    </div>
+  </section>
+
+  <!-- Signed in (direct visit — no auth request in play) -->
+  <section class="state" id="state-signedin">
+    <h1>You&rsquo;re signed in</h1>
+    <div class="card">
+      <p class="signed-name" id="signed-name"></p>
+      <p class="lede" id="signed-sub" style="margin-bottom: 0;"></p>
+      <button type="button" id="signed-mail">Open your mail</button>
+      <button type="button" class="secondary" id="signed-out">Sign out</button>
+      <p class="fineprint">Your account page — profile, passkeys, sessions —
+        arrives with the next slice.</p>
+    </div>
+  </section>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var nameEl = $("login-name"), pwEl = $("password"),
+      submitEl = $("login-submit"), errorEl = $("login-error");
+
+  // Apps the custom login knows by client id (from the auth request).
+  // The id is Zitadel's, the name is what the user sees.
+  var KNOWN_CLIENTS = { "402176150371041283": "SevynOS" };
+
+  function params() {
+    var out = {};
+    var q = window.location.search.replace(/^\?/, "");
+    if (!q) return out;
+    q.split("&").forEach(function (pair) {
+      var eq = pair.indexOf("=");
+      var k = decodeURIComponent(eq < 0 ? pair : pair.slice(0, eq));
+      var v = eq < 0 ? "" : pair.slice(eq + 1);
+      try { v = decodeURIComponent(v); } catch (e) { /* keep raw */ }
+      out[k] = v;
+    });
+    return out;
+  }
+
+  var query = params();
+  var authRequest = query.authRequest || "";
+  var loginHint = query.loginName || "";
+
+  function showState(id) {
+    ["state-loading", "state-expired", "state-form", "state-signedin"]
+      .forEach(function (s) { $(s).classList.toggle("active", s === id); });
+    window.scrollTo(0, 0);
+  }
+  function showError(msg) {
+    if (msg) { errorEl.textContent = msg; errorEl.classList.add("show"); }
+    else { errorEl.textContent = ""; errorEl.classList.remove("show"); }
+  }
+  function signupHref() {
+    return authRequest
+      ? "/signup/?authRequest=" + encodeURIComponent(authRequest)
+      : "/signup/";
+  }
+  function wireRegisterLinks() {
+    $("register-link").href = signupHref();
+    $("register-link-body").href = signupHref();
+    $("expired-register").addEventListener("click", function () {
+      window.location.href = signupHref();
+    });
+  }
+
+  function startForm(prompt, clientId) {
+    if (prompt && prompt.indexOf("create") >= 0) {
+      $("form-lede").textContent =
+        "Sign in, or create your Sevyn ID — it takes a minute.";
+    }
+    var appName = clientId && KNOWN_CLIENTS[clientId];
+    if (appName) {
+      $("form-title").textContent = "Sign in to " + appName;
+      $("form-lede").textContent =
+        "Sign in with your Sevyn ID to continue to " + appName + ".";
+    }
+    if (loginHint) nameEl.value = loginHint;
+    showState("state-form");
+    nameEl.focus();
+  }
+
+  wireRegisterLinks();
+  if (authRequest) {
+    showState("state-loading");
+    fetch("/api/login/auth-request?authRequest=" +
+          encodeURIComponent(authRequest))
+      .then(function (r) {
+        return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+      })
+      .then(function (res) {
+        if (!res.ok) {
+          // Expired (404) or unavailable (502): either way the form
+          // cannot complete this request, so say so plainly instead
+          // of showing a form that will fail at the end.
+          showState("state-expired");
+          return;
+        }
+        var clientId = (res.d.clientId || "").split("@")[0];
+        startForm(res.d.prompt || [], clientId);
+      })
+      .catch(function () {
+        showState("state-expired");
+      });
+  } else {
+    startForm([], null);
+  }
+
+  $("login-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var loginName = nameEl.value.trim();
+    var password = pwEl.value;
+    if (!loginName || !password) {
+      showError("Enter your handle or email and your password.");
+      return;
+    }
+    showError("");
+    submitEl.disabled = true;
+    submitEl.textContent = "Signing in…";
+    // Zitadel delays failed-password responses up to 10 s by default;
+    // no client-side timeout here — the fetch waits for the server.
+    fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        loginName: loginName, password: password,
+        authRequest: authRequest || undefined
+      })
+    })
+      .then(function (r) {
+        return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+      })
+      .then(function (res) {
+        if (!res.ok) {
+          if (res.d.error === "expired") {
+            showState("state-expired");
+            return;
+          }
+          showError(res.d.error ||
+            "Couldn't sign you in — try again in a moment.");
+          submitEl.disabled = false;
+          submitEl.textContent = "Sign in";
+          return;
+        }
+        if (res.d.callbackUrl) {
+          // The OIDC flow ends here: hand the browser to Zitadel's
+          // callback URL (redirect_uri + code + state). For SevynOS
+          // that is the loopback URL the shell watches for.
+          window.location.href = res.d.callbackUrl;
+          return;
+        }
+        $("signed-name").textContent =
+          res.d.displayName || res.d.loginName || "";
+        $("signed-sub").textContent = res.d.loginName || "";
+        showState("state-signedin");
+      })
+      .catch(function () {
+        showError("Couldn't reach the server — check your connection and try again.");
+        submitEl.disabled = false;
+        submitEl.textContent = "Sign in";
+      });
+  });
+
+  $("signed-mail").addEventListener("click", function () {
+    window.location.href = "https://mail.sevynid.com/";
+  });
+  $("signed-out").addEventListener("click", function () {
+    fetch("/api/login/logout", { method: "POST" })
+      .then(function () { window.location.reload(); })
+      .catch(function () { window.location.reload(); });
+  });
+})();
+</script>
+</body>
+</html>
